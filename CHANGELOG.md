@@ -2,9 +2,13 @@
 
 ## Unreleased
 
-- Update SQLite to v1.63.0 while retaining its required libc v1.80.1 runtime, and refresh the paired CodeQL actions to v4.39.5. Thanks @dependabot.
+## 0.5.2 - 2026-12-05
+
+**Highlights:** Refresh CrawlKit and SQLite while preserving literal archive paths, canceled-open behavior, and the required SQLite runtime pairing.
 
 - Update CrawlKit to v0.18.0 and SQLite to v1.62.0 with its matching libc v1.80.1 runtime, preserving literal archive paths and canceled-open behavior while retaining the Go 1.27.0 minimum.
+
+- Update SQLite to v1.63.0 while retaining its required libc v1.80.1 runtime, and refresh the paired CodeQL actions to v4.39.5. Thanks @dependabot.
 
 ## 0.5.1 - 2026-11-15
 
