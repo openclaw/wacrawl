@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Correct swapped contact-card and location message labels on import without recording label-only corrections as WhatsApp edits; reimport affected messages to refresh existing archives. Thanks @giuseppebisemi.
+
 ## 0.5.2 - 2026-12-05
 
 **Highlights:** Refresh CrawlKit and SQLite while preserving literal archive paths, canceled-open behavior, and the required SQLite runtime pairing.

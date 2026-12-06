@@ -333,6 +333,13 @@ func observableMessageJSON(m Message) (string, error) {
 	m.ChatName = ""
 	m.SenderName = ""
 	m.MediaPath = ""
+	// Older imports swapped these derived labels. Compare their corrected
+	// meaning without rewriting the payload retained as historical evidence.
+	if m.RawType == 4 && m.MessageType == "location" {
+		m.MessageType = "contact"
+	} else if m.RawType == 5 && m.MessageType == "contact" {
+		m.MessageType = "location"
+	}
 	return canonicalMessageJSON(m)
 }
 
