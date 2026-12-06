@@ -26,6 +26,7 @@ Axolotl.sqlite: ZWAZMDACCOUNT (account identity only)
 - `ZSTANZAID` is not unique enough to identify archived messages.
 - Canonical entities carry `deleted_at`, `deletion_source`, `deletion_reason`, and `last_seen_at`; an unobserved row is never implicitly tombstoned.
 - Prior observable message payloads are append-only `message_revisions` rows keyed by stable event ID. Source mappings and distinct raw source payloads are retained in `message_sources` and `source_observations`; encrypted backups preserve both. Recorded timestamps describe when the importer observed a payload, not an inferred upstream edit time.
+- Desktop raw message types `4` and `5` represent contact cards and locations, respectively. Reimport affected messages to correct labels written by older versions; label-only corrections do not create edit revisions, and existing historical payloads remain unchanged.
 - Group senders resolve through `ZWAMESSAGE.ZGROUPMEMBER`.
 - Media joins through both `ZWAMESSAGE.ZMEDIAITEM` and `ZWAMEDIAITEM.ZMESSAGE`.
 - WhatsApp's search database uses its own `wa_tokenizer`; `wacrawl` builds a portable SQLite FTS5 index instead.
