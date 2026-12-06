@@ -79,7 +79,7 @@ func HasRemote(ctx context.Context, cfg Config) (bool, error) {
 }
 
 func commitAndPush(ctx context.Context, cfg Config, message string, push bool, manifests ...ckbackup.Manifest) (bool, error) {
-	paths, err := ownedPathspecs(ctx, cfg, manifests...)
+	paths, err := ownedPaths(ctx, cfg, manifests...)
 	if err != nil {
 		return false, err
 	}
@@ -104,23 +104,23 @@ func prepareOwnedDeletions(ctx context.Context, repo string, paths []string) err
 	if len(paths) == 0 {
 		return nil
 	}
-	args := append([]string{"diff", "--cached", "--name-only", "--diff-filter=D", "-z", "--"}, paths...)
+	args := append([]string{"--literal-pathspecs", "diff", "--cached", "--name-only", "--diff-filter=D", "-z", "--"}, paths...)
 	deleted, err := scopeGit(ctx, repo, args...)
 	if err != nil {
 		return err
 	}
-	var specs []string
+	var deletedPaths []string
 	for _, name := range strings.Split(string(deleted), "\x00") {
 		if name != "" {
-			specs = append(specs, ":(literal)"+name)
+			deletedPaths = append(deletedPaths, name)
 		}
 	}
-	if len(specs) == 0 {
+	if len(deletedPaths) == 0 {
 		return nil
 	}
 	// The pinned CommitPaths stages by pathname, which requires deleted paths
 	// to remain in the index. Only restore owned index entries, not file bytes.
-	args = append([]string{"restore", "--source=HEAD", "--staged", "--"}, specs...)
+	args = append([]string{"--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--"}, deletedPaths...)
 	_, err = scopeGit(ctx, repo, args...)
 	return err
 }

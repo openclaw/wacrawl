@@ -188,7 +188,8 @@ func validatePublicManifest(manifest ckbackup.Manifest) error {
 		return errors.New("unpublished manifest lacks snapshot metadata")
 	}
 	for _, recipient := range manifest.Recipients {
-		parsed, err := age.ParseX25519Recipient(recipient)
+		//lint:ignore SA1019 Existing backup manifests require canonical X25519 recipients.
+		parsed, err := age.ParseX25519Recipient(recipient) //nolint:staticcheck // Existing backups use X25519 recipients.
 		if err != nil || parsed.String() != recipient {
 			return errors.New("unpublished manifest contains an invalid public recipient")
 		}

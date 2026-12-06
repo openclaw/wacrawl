@@ -234,7 +234,7 @@ func validateOwnedFiles(cfg Config, names []string) error {
 	return nil
 }
 
-func ownedPathspecs(ctx context.Context, cfg Config, manifests ...ckbackup.Manifest) ([]string, error) {
+func ownedPaths(ctx context.Context, cfg Config, manifests ...ckbackup.Manifest) ([]string, error) {
 	names, err := ownedArtifactPaths(manifests...)
 	if err != nil {
 		return nil, err
@@ -257,7 +257,7 @@ func ownedPathspecs(ctx context.Context, cfg Config, manifests ...ckbackup.Manif
 	for _, name := range strings.Split(string(deleted), "\x00") {
 		index[name] = true
 	}
-	var specs []string
+	var paths []string
 	for _, name := range names {
 		if name == "README.md" {
 			content, err := os.ReadFile(filepath.Join(cfg.Repo, name)) // #nosec G304 -- fixed README.md entry checked by validateOwnedFiles above; compare app-owned bytes.
@@ -275,12 +275,12 @@ func ownedPathspecs(ctx context.Context, cfg Config, manifests ...ckbackup.Manif
 					return nil, err
 				}
 			}
-			specs = append(specs, ":(literal)"+name)
+			paths = append(paths, name)
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return nil, err
 		}
 	}
-	return specs, nil
+	return paths, nil
 }
 
 func validateCiphertextFile(repo, name string) error {

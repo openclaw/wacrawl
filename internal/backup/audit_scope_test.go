@@ -193,8 +193,8 @@ func testAuditBackupCommitOwnsLiteralCurrentAndPriorPaths(t *testing.T, stagedDe
 			t.Fatal(err)
 		}
 	}
-	old := ckbackup.Manifest{Shards: []ckbackup.ShardEntry{{Path: "data/prior.age"}}}
-	for _, name := range []string{"README.md", "manifest.json", "data/prior.age"} {
+	old := ckbackup.Manifest{Shards: []ckbackup.ShardEntry{{Path: "data/prior[1].age"}}}
+	for _, name := range []string{"README.md", "manifest.json", "data/prior[1].age"} {
 		write(name)
 	}
 	if changed, err := commitAndPush(ctx, cfg, "test: prior", false, old); err != nil || !changed {
@@ -208,11 +208,11 @@ func testAuditBackupCommitOwnsLiteralCurrentAndPriorPaths(t *testing.T, stagedDe
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(cfg.Repo, "data", "prior.age")); err != nil {
+	if err := os.Remove(filepath.Join(cfg.Repo, "data", "prior[1].age")); err != nil {
 		t.Fatal(err)
 	}
 	if stagedDeletion {
-		runGit(t, cfg.Repo, "add", "--", "data/prior.age")
+		runGit(t, cfg.Repo, "add", "--", "data/prior[1].age")
 	}
 	old.Shards = append(old.Shards, ckbackup.ShardEntry{Path: "data/never-tracked.age"})
 	current := ckbackup.Manifest{
@@ -230,7 +230,7 @@ func testAuditBackupCommitOwnsLiteralCurrentAndPriorPaths(t *testing.T, stagedDe
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, unwanted := range []string{"notes.txt", "archive.db", "data/private.txt", "data/object1.age", "data/prior.age"} {
+	for _, unwanted := range []string{"notes.txt", "archive.db", "data/private.txt", "data/object1.age", "data/prior[1].age"} {
 		if strings.Contains("\n"+string(tree), "\n"+unwanted+"\n") {
 			t.Fatalf("unowned or deleted path committed: %s", unwanted)
 		}
