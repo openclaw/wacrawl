@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update age, CrawlKit and SQLite while preserving X25519 backup compatibility, literal backup paths and the required SQLite libc runtime. Thanks @dependabot.
+
 - Correct swapped contact-card and location message labels on import without recording label-only corrections as WhatsApp edits; reimport affected messages to refresh existing archives. Thanks @giuseppebisemi.
 
 ## 0.5.2 - 2026-12-05

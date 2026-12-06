@@ -761,7 +761,8 @@ func TestCryptoHelpers(t *testing.T) {
 	if _, err := decryptShard(encrypted, otherIdentity); err == nil {
 		t.Fatal("expected wrong identity decrypt error")
 	}
-	recipientValue, err := age.ParseX25519Recipient(recipient)
+	//lint:ignore SA1019 Exercise the existing X25519 backup format.
+	recipientValue, err := age.ParseX25519Recipient(recipient) //nolint:staticcheck // Exercise the X25519 backup format.
 	if err != nil {
 		t.Fatal(err)
 	}
