@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Build the application and analysis tools with Go 1.27.5 and update CrawlKit to 0.19.1. The minimum source version remains Go 1.27.0. Thanks @dependabot.
+
 ## 0.5.3 - 2026-12-09
 
 **Highlights:** Correct contact-card and location message labels without creating false edit history, and refresh backup and database dependencies.
