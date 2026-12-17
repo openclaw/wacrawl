@@ -33,6 +33,13 @@ where deleted_at is null;
 select value from sync_state where key = sqlc.arg(key);
 
 -- name: ListChats :many
+with recent as (
+	select jid, case when last_message_at > 0 and last_message_at <= 253402300799 then last_message_at else 0 end as sort_at
+	from chats
+	where deleted_at is null
+	order by sort_at desc, jid
+	limit sqlc.arg(limit)
+)
 select
 	c.jid,
 	c.kind,
@@ -43,15 +50,19 @@ select
 	c.removed,
 	c.hidden,
 	c.raw_session_type,
-	count(m.rowid) as message_count
-from chats c
-left join messages m on m.chat_jid = c.jid and m.deleted_at is null
-where c.deleted_at is null
-group by c.jid, c.kind, c.name, c.last_message_at, c.unread_count, c.archived, c.removed, c.hidden, c.raw_session_type
-order by case when c.last_message_at > 0 and c.last_message_at <= 253402300799 then c.last_message_at else 0 end desc
-limit sqlc.arg(limit);
+	(select count(*) from messages m where m.chat_jid = c.jid and m.deleted_at is null) as message_count
+from recent r
+join chats c on c.jid = r.jid
+order by r.sort_at desc, r.jid;
 
 -- name: ListUnreadChats :many
+with recent as (
+	select jid, case when last_message_at > 0 and last_message_at <= 253402300799 then last_message_at else 0 end as sort_at
+	from chats
+	where deleted_at is null and unread_count > 0
+	order by sort_at desc, jid
+	limit sqlc.arg(limit)
+)
 select
 	c.jid,
 	c.kind,
@@ -62,13 +73,10 @@ select
 	c.removed,
 	c.hidden,
 	c.raw_session_type,
-	count(m.rowid) as message_count
-from chats c
-left join messages m on m.chat_jid = c.jid and m.deleted_at is null
-where c.deleted_at is null and c.unread_count > 0
-group by c.jid, c.kind, c.name, c.last_message_at, c.unread_count, c.archived, c.removed, c.hidden, c.raw_session_type
-order by case when c.last_message_at > 0 and c.last_message_at <= 253402300799 then c.last_message_at else 0 end desc
-limit sqlc.arg(limit);
+	(select count(*) from messages m where m.chat_jid = c.jid and m.deleted_at is null) as message_count
+from recent r
+join chats c on c.jid = r.jid
+order by r.sort_at desc, r.jid;
 
 -- name: ExportContacts :many
 select
