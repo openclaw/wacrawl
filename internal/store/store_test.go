@@ -1470,3 +1470,36 @@ values
 		t.Fatalf("all-invalid status bounds should clamp to zero: %+v", status)
 	}
 }
+
+func TestChatPageCountsOnlyLiveMessagesForSelectedChats(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(ctx, filepath.Join(t.TempDir(), "chats.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	_, err = st.DB().ExecContext(ctx, `
+insert into chats(jid,kind,last_message_at,unread_count,deleted_at) values
+('removed','dm',50,1,1),('read','dm',40,0,null),('b','dm',30,1,null),
+('a','dm',30,1,null),('old','dm',null,1,null);
+insert into messages(source_pk,event_id,chat_jid,msg_id,ts,from_me,raw_type,deleted_at) values
+(1,'m1','a','1',10,0,0,null),(2,'m2','a','2',20,0,0,25),
+(3,'m3','b','3',10,0,0,null),(4,'m4','b','4',11,0,0,null);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name                    string
+		list                    func(context.Context, int) ([]Chat, error)
+		first, second           string
+		firstCount, secondCount int
+	}{
+		{"all", st.ListChats, "read", "a", 0, 1},
+		{"unread", st.ListUnreadChats, "a", "b", 1, 2},
+	} {
+		got, err := tc.list(ctx, 2)
+		if err != nil || len(got) != 2 || got[0].JID != tc.first || got[1].JID != tc.second || got[0].MessageCount != tc.firstCount || got[1].MessageCount != tc.secondCount {
+			t.Fatalf("%s: chats=%+v err=%v", tc.name, got, err)
+		}
+	}
+}
