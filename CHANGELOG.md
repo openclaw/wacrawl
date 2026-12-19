@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Give routine Go module and GitHub Actions updates a seven-day Dependabot cooldown.
+
 - Count messages only for chats on the requested page when listing recent or unread chats.
 
 - Build the application and analysis tools with Go 1.27.5 and update CrawlKit to 0.19.1. The minimum source version remains Go 1.27.0. Thanks @dependabot.
