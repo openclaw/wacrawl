@@ -2,13 +2,17 @@
 
 ## Unreleased
 
-- Update archive dependencies and build tools while keeping SQLite paired with its required libc runtime.
+## 0.5.4 - 2026-12-21
 
-- Give routine Go module and GitHub Actions updates a seven-day Dependabot cooldown.
+**Highlights:** Speed up recent and unread chat lists on large archives and include Go 1.27.5 security fixes for JSON, MIME, and HTTP.
 
 - Count messages only for chats on the requested page when listing recent or unread chats.
 
 - Build the application and analysis tools with Go 1.27.5 and update CrawlKit to 0.19.1. The minimum source version remains Go 1.27.0. Thanks @dependabot.
+
+- Update archive dependencies and build tools while keeping SQLite paired with its required libc runtime.
+
+- Give routine Go module and GitHub Actions updates a seven-day Dependabot cooldown.
 
 ## 0.5.3 - 2026-12-09
 
