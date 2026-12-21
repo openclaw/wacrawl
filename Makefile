@@ -47,7 +47,7 @@ lint:
 	@set -e; \
 	output_file="$$(mktemp)"; \
 	trap 'rm -f "$$output_file"' 0; \
-	GOWORK=off go run golang.org/x/tools/cmd/deadcode@v0.52.0 -test ./... > "$$output_file"; \
+	GOWORK=off go run golang.org/x/tools/cmd/deadcode@v0.54.0 -test ./... > "$$output_file"; \
 	if [ -s "$$output_file" ]; then cat "$$output_file"; exit 1; fi
 	bash scripts/gosec.sh -exclude=G101,G115,G202,G301,G304 ./...
 
@@ -61,7 +61,7 @@ deps:
 	GOWORK=off go mod tidy
 	GOWORK=off go -C tools mod tidy
 	git diff --exit-code -- go.mod go.sum tools/go.mod tools/go.sum
-	GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+	GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 snapshot:
 	GOWORK=off goreleaser release --snapshot --clean --skip=publish
