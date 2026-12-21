@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update archive dependencies and build tools while keeping SQLite paired with its required libc runtime.
+
 - Give routine Go module and GitHub Actions updates a seven-day Dependabot cooldown.
 
 - Count messages only for chats on the requested page when listing recent or unread chats.
