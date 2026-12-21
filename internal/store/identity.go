@@ -23,14 +23,12 @@ func validateImportSource(ctx context.Context, tx *sql.Tx, restore bool, stats I
 	if restore {
 		return strongSource, nil
 	}
-	var existingStrong string
-	err := tx.QueryRowContext(ctx, `select value from sync_state where key='merge_source_path'`).Scan(&existingStrong)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	existingStrong, err := syncStateValue(ctx, tx, "merge_source_path")
+	if err != nil {
 		return "", err
 	}
-	var existingStore string
-	err = tx.QueryRowContext(ctx, `select value from sync_state where key='merge_source_store_identity'`).Scan(&existingStore)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	existingStore, err := syncStateValue(ctx, tx, "merge_source_store_identity")
+	if err != nil {
 		return "", err
 	}
 	if strings.HasPrefix(existingStrong, "wa-store:") {
@@ -39,8 +37,8 @@ func validateImportSource(ctx context.Context, tx *sql.Tx, restore bool, stats I
 	}
 	var existingWeak string
 	if existingStrong == "" {
-		err = tx.QueryRowContext(ctx, `select value from sync_state where key='source_path'`).Scan(&existingWeak)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		existingWeak, err = syncStateValue(ctx, tx, "source_path")
+		if err != nil {
 			return "", err
 		}
 		existingWeak = legacySourceIdentity(existingWeak)

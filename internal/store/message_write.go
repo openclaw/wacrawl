@@ -9,7 +9,13 @@ import (
 	"time"
 )
 
-func upsertMessage(ctx context.Context, tx *sql.Tx, m Message, observedAt time.Time, mediaRoots ...string) error {
+func insertRevision(ctx context.Context, tx *sql.Tx, r MessageRevision) error {
+	_, err := tx.ExecContext(ctx, `insert into message_revisions(event_id,payload_json,recorded_at,event_source,reason,account_identity,source_store_identity,source_row_pk) values(?,?,?,?,?,?,?,?)`,
+		r.EventID, r.PayloadJSON, unix(r.RecordedAt), r.EventSource, r.Reason, r.AccountIdentity, r.SourceStoreIdentity, r.SourceRowPK)
+	return err
+}
+
+func upsertMessage(ctx context.Context, tx *sql.Tx, m Message, observedAt time.Time, mediaRoot string) error {
 	sourcePayloadCleared := m.SourceTextNull && !m.SourceMediaPathRejected && m.RawType == 0 && m.MediaTitle == "" && m.MediaType == "" && m.MediaPath == "" && m.MediaURL == "" && m.DeletedAt.IsZero()
 	preserveExistingFTS := false
 	if m.EventID == "" {
@@ -32,19 +38,15 @@ func upsertMessage(ctx context.Context, tx *sql.Tx, m Message, observedAt time.T
 		}
 		if sourcePayloadCleared && messageHasPayload(existing) {
 			m.Tombstone = sourceTombstone(observedAt, "whatsapp_payload_cleared")
-			preserveExistingFTS = messageHasPayload(existing)
+			preserveExistingFTS = true
 		}
-		if !sourcePayloadCleared && m.DeletedAt.IsZero() && len(mediaRoots) != 0 {
-			m, err = retainArchivedMedia(mediaRoots[0], existing, m)
+		if !sourcePayloadCleared && m.DeletedAt.IsZero() && mediaRoot != "" {
+			m, err = retainArchivedMedia(mediaRoot, existing, m)
 			if err != nil {
 				return err
 			}
 		}
 		m.EventID = existing.EventID
-		previous, err := canonicalMessageJSON(existing)
-		if err != nil {
-			return err
-		}
 		incoming, err := observableMessageJSON(m)
 		if err != nil {
 			return err
@@ -54,12 +56,24 @@ func upsertMessage(ctx context.Context, tx *sql.Tx, m Message, observedAt time.T
 			return err
 		}
 		if observablePrevious != incoming || m.mediaContentChanged {
+			previous, err := canonicalMessageJSON(existing)
+			if err != nil {
+				return err
+			}
 			reason := "whatsapp_edit"
 			if !m.DeletedAt.IsZero() {
 				reason = m.DeletionReason
 			}
-			if _, err := tx.ExecContext(ctx, `insert into message_revisions(event_id,payload_json,recorded_at,event_source,reason,account_identity,source_store_identity,source_row_pk) values(?,?,?,?,?,?,?,?)`,
-				existing.EventID, previous, unix(observedAt), "whatsapp-desktop", reason, sourceAccount(m), sourceStore(m), revisionSourceRow(m)); err != nil {
+			revision := MessageRevision{
+				EventID: existing.EventID, PayloadJSON: previous, RecordedAt: observedAt,
+				EventSource: "whatsapp-desktop", Reason: reason, SourceRowPK: m.SourceRowPK,
+			}
+			if mapping := m.sourceMapping; mapping != nil {
+				revision.AccountIdentity = mapping.AccountIdentity
+				revision.SourceStoreIdentity = mapping.SourceStoreIdentity
+				revision.SourceRowPK = mapping.SourceRowPK
+			}
+			if err := insertRevision(ctx, tx, revision); err != nil {
 				return err
 			}
 		}

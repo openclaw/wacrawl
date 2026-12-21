@@ -8,3 +8,4 @@ sql:
         package: "storedb"
         out: "internal/store/storedb"
         sql_package: "database/sql"
+        omit_unused_structs: true

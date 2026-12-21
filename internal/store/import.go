@@ -51,7 +51,7 @@ func (s *Store) ValidateImport(ctx context.Context, stats ImportStats, messages 
 	return err
 }
 
-func (s *Store) importAll(ctx context.Context, restore bool, stats ImportStats, contacts []Contact, chats []Chat, groups []Group, participants []GroupParticipant, messages []Message, revisions []MessageRevision, provenance ...SnapshotData) error {
+func (s *Store) importAll(ctx context.Context, restore bool, stats ImportStats, contacts []Contact, chats []Chat, groups []Group, participants []GroupParticipant, messages []Message, snapshot *SnapshotData) error {
 	if err := validateContactIdentities(contacts); err != nil {
 		return err
 	}
@@ -81,16 +81,13 @@ delete from contacts;
 delete from sync_state;`); err != nil {
 			return err
 		}
-	}
-	if !restore {
-		if err := normalizeSourceAccount(ctx, tx, stats.AccountIdentity); err != nil {
-			return err
-		}
+	} else if err := normalizeSourceAccount(ctx, tx, stats.AccountIdentity); err != nil {
+		return err
 	}
 	if stats.FinishedAt.IsZero() {
 		stats.FinishedAt = time.Now().UTC()
 	}
-	contacts, aliases, err := prepareContactIdentities(ctx, tx, contacts, stats, restore, len(provenance) > 0)
+	contacts, aliases, err := prepareContactIdentities(ctx, tx, contacts, stats, restore, snapshot != nil)
 	if err != nil {
 		return err
 	}
@@ -99,9 +96,6 @@ delete from sync_state;`); err != nil {
 		return err
 	}
 	now := stats.FinishedAt
-	if now.IsZero() {
-		now = time.Now().UTC()
-	}
 	observedAt := unix(now)
 	sourceSnapshotAt := stats.SourceSnapshotAt
 	if sourceSnapshotAt.IsZero() {
@@ -192,23 +186,22 @@ last_seen_at=excluded.last_seen_at`,
 			return err
 		}
 	}
-	var mediaRoots []string
-	if !restore && stats.SourceIdentity != "" && stats.MediaRoot != "" {
-		mediaRoots = []string{stats.MediaRoot}
+	var mediaRoot string
+	if !restore && stats.SourceIdentity != "" {
+		mediaRoot = stats.MediaRoot
 	}
 	for _, m := range messages {
-		if err := upsertMessage(ctx, tx, m, now, mediaRoots...); err != nil {
+		if err := upsertMessage(ctx, tx, m, now, mediaRoot); err != nil {
 			return err
 		}
 	}
-	for _, revision := range revisions {
-		if _, err := tx.ExecContext(ctx, `insert into message_revisions(event_id,payload_json,recorded_at,event_source,reason,account_identity,source_store_identity,source_row_pk) values(?,?,?,?,?,?,?,?)`,
-			revision.EventID, revision.PayloadJSON, unix(revision.RecordedAt), revision.EventSource, revision.Reason, revision.AccountIdentity, revision.SourceStoreIdentity, revision.SourceRowPK); err != nil {
-			return err
+	if snapshot != nil {
+		for _, revision := range snapshot.Revisions {
+			if err := insertRevision(ctx, tx, revision); err != nil {
+				return err
+			}
 		}
-	}
-	if len(provenance) > 0 {
-		if err := restoreSources(ctx, tx, provenance[0]); err != nil {
+		if err := restoreSources(ctx, tx, *snapshot); err != nil {
 			return err
 		}
 	} else if restore {
@@ -219,7 +212,7 @@ last_seen_at=excluded.last_seen_at`,
 	if err := tombstoneSubordinates(ctx, tx, now, stats); err != nil {
 		return err
 	}
-	for key, value := range map[string]string{
+	state := map[string]string{
 		"last_import_at":        now.Format(time.RFC3339Nano),
 		"source_path":           stats.SourcePath,
 		"import_mode":           stats.Mode,
@@ -227,27 +220,19 @@ last_seen_at=excluded.last_seen_at`,
 		"source_contacts":       fmt.Sprintf("%d", stats.Contacts),
 		"source_newest_message": formatSyncTime(stats.SourceNewestMessage),
 		"source_snapshot_at":    formatSyncTime(sourceSnapshotAt),
-	} {
-		if _, err := tx.ExecContext(ctx, `insert into sync_state(key,value,updated_at) values(?,?,?)
-on conflict(key) do update set value=excluded.value, updated_at=excluded.updated_at`, key, value, observedAt); err != nil {
-			return err
-		}
 	}
 	if strings.TrimSpace(mergeSource) != "" {
-		if _, err := tx.ExecContext(ctx, `insert into sync_state(key,value,updated_at) values('merge_source_path',?,?)
-on conflict(key) do update set value=excluded.value, updated_at=excluded.updated_at`, mergeSource, observedAt); err != nil {
-			return err
-		}
+		state["merge_source_path"] = mergeSource
 	}
-	if strings.TrimSpace(stats.SourceStoreIdentity) != "" {
-		if _, err := tx.ExecContext(ctx, `insert into sync_state(key,value,updated_at) values('merge_source_store_identity',?,?)
-on conflict(key) do update set value=excluded.value, updated_at=excluded.updated_at`, strings.TrimSpace(stats.SourceStoreIdentity), observedAt); err != nil {
-			return err
-		}
+	if id := strings.TrimSpace(stats.SourceStoreIdentity); id != "" {
+		state["merge_source_store_identity"] = id
 	}
-	if strings.TrimSpace(stats.AccountIdentity) != "" {
-		if _, err := tx.ExecContext(ctx, `insert into sync_state(key,value,updated_at) values('merge_account_identity',?,?)
-on conflict(key) do update set value=excluded.value, updated_at=excluded.updated_at`, strings.TrimSpace(stats.AccountIdentity), observedAt); err != nil {
+	if id := strings.TrimSpace(stats.AccountIdentity); id != "" {
+		state["merge_account_identity"] = id
+	}
+	for key, value := range state {
+		if _, err := tx.ExecContext(ctx, `insert into sync_state(key,value,updated_at) values(?,?,?)
+on conflict(key) do update set value=excluded.value, updated_at=excluded.updated_at`, key, value, observedAt); err != nil {
 			return err
 		}
 	}

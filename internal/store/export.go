@@ -56,7 +56,7 @@ func (s *Store) ExportAll(ctx context.Context) (SnapshotData, error) {
 	if err != nil {
 		return SnapshotData{}, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer rollback(tx)
 	data, err := exportSnapshot(ctx, tx)
 	if err != nil {
 		return SnapshotData{}, err
@@ -148,7 +148,7 @@ func (s *Store) ImportSnapshot(ctx context.Context, data SnapshotData, sourcePat
 	}
 	stats := data.ImportStats(sourcePath, s.Path(), finishedAt)
 	stats.Mode = "restore"
-	return s.importAll(ctx, true, stats, data.Contacts, data.Chats, data.Groups, data.Participants, data.Messages, data.Revisions, data)
+	return s.importAll(ctx, true, stats, data.Contacts, data.Chats, data.Groups, data.Participants, data.Messages, &data)
 }
 
 func exportMessageRevisions(ctx context.Context, db storedb.DBTX) ([]MessageRevision, error) {

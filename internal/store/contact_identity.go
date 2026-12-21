@@ -6,7 +6,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -103,27 +104,28 @@ func prepareContactIdentities(ctx context.Context, tx *sql.Tx, input []Contact, 
 			return nil, nil, err
 		}
 	}
-	projected := map[string]Contact{}
-	for _, c := range existing {
-		projected[c.JID] = c
-	}
-	original := map[string]Contact{}
-	for _, c := range existing {
-		original[c.JID] = c
-	}
 	first := map[string]string{}
-	conflicting := map[string]bool{}
+	conflicting := map[string]Contact{}
 	for _, c := range input {
 		if c.LID == "" {
 			continue
 		}
 		if lid, ok := first[c.JID]; ok && !sameContactLID(lid, c.LID) {
-			conflicting[c.JID] = true
+			conflicting[c.JID] = Contact{JID: c.JID}
 		} else if !ok {
 			first[c.JID] = c.LID
 		}
 	}
+	// On a conflict keep the pre-import display fields, even for sparse duplicates.
+	projected := make(map[string]Contact, len(existing))
+	for _, c := range existing {
+		projected[c.JID] = c
+		if _, conflict := conflicting[c.JID]; conflict {
+			conflicting[c.JID] = c
+		}
+	}
 	current := make([]Contact, 0, len(input))
+	resolved := make([]Contact, 0, len(input))
 	seenInput := map[string]bool{}
 	for _, c := range input {
 		current = append(current, Contact{JID: c.JID, LID: c.LID, Tombstone: c.Tombstone})
@@ -140,8 +142,10 @@ func prepareContactIdentities(ctx context.Context, tx *sql.Tx, input []Contact, 
 			if c.UpdatedAt.IsZero() {
 				c.UpdatedAt = old.UpdatedAt
 			}
+		} else {
+			resolved = append(resolved, Contact{JID: c.JID})
+			seenInput[c.JID] = true
 		}
-		seenInput[c.JID] = true
 		evidence := append([]ContactLIDEvidence(nil), old.LIDEvidence...)
 		if old.LID != "" && !hasRawLID(evidence, old.LID) {
 			evidence = mergeLIDEvidence(evidence, ContactLIDEvidence{LID: old.LID})
@@ -166,30 +170,19 @@ func prepareContactIdentities(ctx context.Context, tx *sql.Tx, input []Contact, 
 		}
 		projected[c.JID] = c
 	}
-	for jid := range conflicting {
-		evidence := projected[jid].LIDEvidence
-		retained := original[jid]
-		retained.JID, retained.LIDEvidence = jid, evidence
+	for jid, retained := range conflicting {
+		retained.LIDEvidence = projected[jid].LIDEvidence
 		projected[jid] = retained
 	}
-	resulting := make([]Contact, 0, len(projected))
-	for _, c := range projected {
-		resulting = append(resulting, c)
-	}
-	consistent := verifiedContactAliases(resulting)
+	consistent := verifiedContactAliases(slices.Collect(maps.Values(projected)))
 	aliases := verifiedContactAliases(current)
 	for id, peer := range aliases {
 		if consistent[id] != peer {
 			delete(aliases, id)
 		}
 	}
-	resolved := make([]Contact, 0, len(input))
-	seen := map[string]bool{}
-	for _, c := range input {
-		if !seen[c.JID] {
-			resolved = append(resolved, projected[c.JID])
-			seen[c.JID] = true
-		}
+	for i, c := range resolved {
+		resolved[i] = projected[c.JID]
 	}
 	return resolved, aliases, nil
 }
@@ -224,11 +217,8 @@ func mergeLIDEvidence(evidence []ContactLIDEvidence, incoming ...ContactLIDEvide
 			evidence = append(evidence, e)
 		}
 	}
-	sort.Slice(evidence, func(i, j int) bool {
-		if evidence[i].LID != evidence[j].LID {
-			return evidence[i].LID < evidence[j].LID
-		}
-		return evidence[i].SourceStoreIdentity < evidence[j].SourceStoreIdentity
+	slices.SortFunc(evidence, func(a, b ContactLIDEvidence) int {
+		return cmp.Or(cmp.Compare(a.LID, b.LID), cmp.Compare(a.SourceStoreIdentity, b.SourceStoreIdentity))
 	})
 	return evidence
 }
@@ -237,7 +227,7 @@ func validateLIDEvidence(evidence []ContactLIDEvidence) error {
 	seen := map[[2]string]bool{}
 	for _, e := range evidence {
 		key := [2]string{e.LID, e.SourceStoreIdentity}
-		if e.LID == "" || (e.SourceStoreIdentity != "" && !strings.HasPrefix(e.SourceStoreIdentity, "wa-store:")) || (!e.FirstObservedAt.IsZero() && (!validUnixTimestamp(e.FirstObservedAt.Unix()) || e.FirstObservedAt.Unix() == 0)) {
+		if e.LID == "" || (e.SourceStoreIdentity != "" && !strings.HasPrefix(e.SourceStoreIdentity, "wa-store:")) || (!e.FirstObservedAt.IsZero() && !validUnixTimestamp(e.FirstObservedAt.Unix())) {
 			return fmt.Errorf("invalid contact LID evidence")
 		}
 		if seen[key] {

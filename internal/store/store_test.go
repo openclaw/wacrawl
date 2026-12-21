@@ -1481,12 +1481,20 @@ func TestChatPageCountsOnlyLiveMessagesForSelectedChats(t *testing.T) {
 	_, err = st.DB().ExecContext(ctx, `
 insert into chats(jid,kind,last_message_at,unread_count,deleted_at) values
 ('removed','dm',50,1,1),('read','dm',40,0,null),('b','dm',30,1,null),
-('a','dm',30,1,null),('old','dm',null,1,null);
+('a','dm',30,1,null),('old','dm',null,4,null);
 insert into messages(source_pk,event_id,chat_jid,msg_id,ts,from_me,raw_type,deleted_at) values
 (1,'m1','a','1',10,0,0,null),(2,'m2','a','2',20,0,0,25),
 (3,'m3','b','3',10,0,0,null),(4,'m4','b','4',11,0,0,null);`)
 	if err != nil {
 		t.Fatal(err)
+	}
+	status, err := st.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Chats != 4 || status.UnreadChats != 3 || status.UnreadMessages != 6 || status.DeletedChats != 1 ||
+		status.Messages != 3 || status.DeletedMessages != 1 {
+		t.Fatalf("archive counts include the wrong rows: %+v", status)
 	}
 	for _, tc := range []struct {
 		name                    string

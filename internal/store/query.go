@@ -18,43 +18,26 @@ const (
 )
 
 func (s *Store) Status(ctx context.Context) (Status, error) {
-	out := Status{DBPath: s.path}
-	var err error
-	if out.Chats, err = countInt(ctx, s.q.CountChats); err != nil {
-		return out, err
+	counts, err := s.q.ArchiveCounts(ctx)
+	if err != nil {
+		return Status{DBPath: s.path}, err
 	}
-	if out.UnreadChats, err = countInt(ctx, s.q.CountUnreadChats); err != nil {
-		return out, err
-	}
-	if out.UnreadMessages, err = countInt(ctx, s.q.CountUnreadMessages); err != nil {
-		return out, err
-	}
-	if out.Contacts, err = countInt(ctx, s.q.CountContacts); err != nil {
-		return out, err
-	}
-	if out.Groups, err = countInt(ctx, s.q.CountGroups); err != nil {
-		return out, err
-	}
-	if out.Participants, err = countInt(ctx, s.q.CountParticipants); err != nil {
-		return out, err
-	}
-	if out.Messages, err = countInt(ctx, s.q.CountMessages); err != nil {
-		return out, err
-	}
-	if out.MediaMessages, err = countInt(ctx, s.q.CountMediaMessages); err != nil {
-		return out, err
-	}
-	for query, destination := range map[string]*int{
-		`select count(*) from chats where deleted_at is not null`:              &out.DeletedChats,
-		`select count(*) from contacts where deleted_at is not null`:           &out.DeletedContacts,
-		`select count(*) from groups where deleted_at is not null`:             &out.DeletedGroups,
-		`select count(*) from group_participants where deleted_at is not null`: &out.DeletedParticipants,
-		`select count(*) from messages where deleted_at is not null`:           &out.DeletedMessages,
-		`select count(*) from message_revisions`:                               &out.MessageRevisions,
-	} {
-		if err := s.db.QueryRowContext(ctx, query).Scan(destination); err != nil {
-			return out, err
-		}
+	out := Status{
+		DBPath:              s.path,
+		Chats:               int(counts.Chats),
+		UnreadChats:         int(counts.UnreadChats),
+		UnreadMessages:      int(counts.UnreadMessages),
+		Contacts:            int(counts.Contacts),
+		Groups:              int(counts.LiveGroups),
+		Participants:        int(counts.Participants),
+		Messages:            int(counts.Messages),
+		MediaMessages:       int(counts.MediaMessages),
+		DeletedChats:        int(counts.DeletedChats),
+		DeletedContacts:     int(counts.DeletedContacts),
+		DeletedGroups:       int(counts.DeletedGroups),
+		DeletedParticipants: int(counts.DeletedParticipants),
+		DeletedMessages:     int(counts.DeletedMessages),
+		MessageRevisions:    int(counts.MessageRevisions),
 	}
 	bounds, err := s.q.GetMessageTimeBounds(ctx)
 	if err != nil {
@@ -96,29 +79,18 @@ func (s *Store) Status(ctx context.Context) (Status, error) {
 }
 
 func (s *Store) ListChats(ctx context.Context, limit int) ([]Chat, error) {
-	return s.listChats(ctx, ChatFilter{Limit: limit})
+	return s.listChats(ctx, limit, false)
 }
 
 func (s *Store) ListUnreadChats(ctx context.Context, limit int) ([]Chat, error) {
-	return s.listChats(ctx, ChatFilter{Limit: limit, OnlyUnread: true})
+	return s.listChats(ctx, limit, true)
 }
 
-func (s *Store) listChats(ctx context.Context, filter ChatFilter) ([]Chat, error) {
-	if filter.Limit <= 0 {
-		filter.Limit = 50
+func (s *Store) listChats(ctx context.Context, limit int, onlyUnread bool) ([]Chat, error) {
+	if limit <= 0 {
+		limit = 50
 	}
-	if filter.OnlyUnread {
-		rows, err := s.q.ListUnreadChats(ctx, int64(filter.Limit))
-		if err != nil {
-			return nil, err
-		}
-		out := make([]Chat, 0, len(rows))
-		for _, row := range rows {
-			out = append(out, chatFromRow(storedb.ListChatsRow(row)))
-		}
-		return out, nil
-	}
-	rows, err := s.q.ListChats(ctx, int64(filter.Limit))
+	rows, err := s.q.ListChats(ctx, storedb.ListChatsParams{Limit: int64(limit), OnlyUnread: int64(boolInt(onlyUnread))})
 	if err != nil {
 		return nil, err
 	}
@@ -141,22 +113,14 @@ func (s *Store) Messages(ctx context.Context, filter MessageFilter) ([]Message, 
 	return scanMessages(ctx, s.db, query, args...)
 }
 
-// MessageBySourcePK returns the single message stored under the given source
-// primary key, or sql.ErrNoRows when it does not exist.
 func (s *Store) MessageBySourcePK(ctx context.Context, sourcePK int64) (Message, error) {
-	messages, err := scanMessages(ctx, s.db, "select "+messageSelectColumns+" from messages where source_pk = ? and deleted_at is null", sourcePK)
-	if err != nil {
-		return Message{}, err
-	}
-	if len(messages) == 0 {
-		return Message{}, sql.ErrNoRows
-	}
-	return messages[0], nil
+	row := s.db.QueryRowContext(ctx, "select "+messageSelectColumns+" from messages where source_pk = ? and deleted_at is null", sourcePK)
+	return scanMessage(row)
 }
 
 func messageListQuery(filter MessageFilter) (string, []any) {
-	validQuery, validArgs := filteredMessagesQuery(filter, "")
 	if filter.After != nil || filter.Before != nil {
+		validQuery, validArgs := filteredMessagesQuery(filter, "")
 		if filter.Asc {
 			validQuery += " order by ts asc, source_pk asc limit ?"
 		} else {
@@ -166,7 +130,7 @@ func messageListQuery(filter MessageFilter) (string, []any) {
 	}
 
 	if filter.Asc {
-		validQuery, validArgs = filteredMessagesQuery(filter, ", 1 as sort_bucket, ts as sort_ts")
+		validQuery, validArgs := filteredMessagesQuery(filter, ", 1 as sort_bucket, ts as sort_ts")
 		validQuery += " and " + validUnixPredicate("ts")
 		invalidQuery, invalidArgs := filteredMessagesQuery(filter, ", 0 as sort_bucket, 0 as sort_ts")
 		invalidQuery += " and " + invalidUnixPredicate("ts")
@@ -178,7 +142,7 @@ func messageListQuery(filter MessageFilter) (string, []any) {
 		return query, args
 	}
 
-	validQuery, validArgs = filteredMessagesQuery(filter, ", 0 as sort_bucket, ts as sort_ts")
+	validQuery, validArgs := filteredMessagesQuery(filter, ", 0 as sort_bucket, ts as sort_ts")
 	validQuery += " and " + validUnixPredicate("ts")
 	invalidQuery, invalidArgs := filteredMessagesQuery(filter, ", 1 as sort_bucket, 0 as sort_ts")
 	invalidQuery += " and " + invalidUnixPredicate("ts")
@@ -329,14 +293,6 @@ func messageBySourcePK(ctx context.Context, tx *sql.Tx, sourcePK int64) (Message
 		return Message{}, false, nil
 	}
 	return m, err == nil, err
-}
-
-func countInt(ctx context.Context, count func(context.Context) (int64, error)) (int, error) {
-	v, err := count(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return int(v), nil
 }
 
 func chatFromRow(row storedb.ListChatsRow) Chat {
