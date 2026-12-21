@@ -75,6 +75,61 @@ func TestImportDesktopCoreDataShape(t *testing.T) {
 	}
 }
 
+func TestImportOutgoingReactionsInDirectAndGroupChats(t *testing.T) {
+	ctx := t.Context()
+	source := t.TempDir()
+	createFixtureDBs(t, source)
+	archive, err := store.Open(ctx, filepath.Join(t.TempDir(), "archive.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = archive.Close() }()
+	if _, err := Import(ctx, archive, source); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err := sql.Open("sqlite", filepath.Join(source, chatDBName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	// Desktop links the target through either the message or the media row.
+	mustExec(t, db, `
+insert into ZWAMEDIAITEM values (2, 5, '', '', 'dm-in', '', 0), (3, 6, '', '', 'group-image', '', 0);
+insert into ZWAMESSAGE values
+  (5, 1, null, 2, 'my-dm', 1, 700000004, null, 14, 0, '', '111@s.whatsapp.net', ''),
+  (6, 2, null, 0, 'my-group', 1, 700000005, '👍', 14, 0, '', '123@g.us', '');`)
+
+	fromMe := true
+	var first [2]string
+	for attempt := range 2 {
+		if _, err := Import(ctx, archive, source); err != nil {
+			t.Fatal(err)
+		}
+		messages, err := archive.Messages(ctx, store.MessageFilter{FromMe: &fromMe, Asc: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(messages) != 3 || messages[0].MessageID != "dm-out" {
+			t.Fatalf("expected one outgoing message and two reactions, got %+v", messages)
+		}
+		for i, want := range []struct{ chat, id, target string }{
+			{"111@s.whatsapp.net", "my-dm", "dm-in"},
+			{"123@g.us", "my-group", "group-image"},
+		} {
+			m := messages[i+1]
+			if !m.FromMe || m.MessageType != "reaction" || m.ChatJID != want.chat || m.MessageID != want.id || m.MediaTitle != want.target || m.EventID == "" {
+				t.Fatalf("import %d: unexpected reaction %+v", attempt, m)
+			}
+			if attempt == 0 {
+				first[i] = m.EventID
+			} else if m.EventID != first[i] {
+				t.Fatalf("reaction %s changed identity from %s to %s", m.MessageID, first[i], m.EventID)
+			}
+		}
+	}
+}
+
 func TestImportDesktopPreservesReusedRowReactionAcrossReimport(t *testing.T) {
 	ctx := context.Background()
 	source := t.TempDir()
