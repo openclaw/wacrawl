@@ -62,6 +62,26 @@ Explicit WhatsApp signals create source-attributed tombstones instead of deletin
 
 By default, media paths continue to point into WhatsApp Desktop's app container. `--copy-media` copies referenced files into `media/` beside the archive and rewrites the imported paths. Missing media is counted but does not fail the import.
 
+### Checking your own reactions
+
+Run an explicit import to bypass the automatic sync interval, then count live reactions by direction.
+
+```bash
+wacrawl import
+wacrawl --sync never sql "SELECT from_me, count(*) FROM messages WHERE message_type = 'reaction' AND deleted_at IS NULL GROUP BY from_me"
+```
+
+`from_me = 1` means you sent the reaction. Desktop must expose a `ZWAMESSAGE` row with type 14, a chat JID and a nonempty stanza ID. The importer reads the direction from `ZISFROMME` and preserves the target stanza in `media_title` when Desktop supplies it in the linked media title. Stanza IDs can repeat, so check the chat as well as the ID and treat multiple matches as ambiguous.
+
+An original message alone cannot tell you whether you reacted. If an outgoing reaction is missing, check the source counts locally. On macOS with the default Desktop path, run
+
+```bash
+sqlite3 -readonly "$HOME/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/ChatStorage.sqlite" \
+  "SELECT ZISFROMME, count(*) FROM ZWAMESSAGE WHERE ZMESSAGETYPE = 14 GROUP BY ZISFROMME"
+```
+
+The archive retains history, so totals can differ. To report a missing reaction, include the Desktop version, whether the import succeeded and whether the source row had type 14, an outgoing flag, a chat, a stanza ID and a target. Leave out message text, identifiers and database files.
+
 ## Read commands
 
 ### `doctor`
