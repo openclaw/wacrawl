@@ -32,7 +32,7 @@ To validate the current source and signed build pipeline without creating a tag,
 gh workflow run release-unified.yml \
   --repo openclaw/wacrawl \
   --ref main \
-  -f version=0.5.3 \
+  -f version=0.5.4 \
   -f dry_run=true
 ```
 
