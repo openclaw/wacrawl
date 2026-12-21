@@ -32,11 +32,7 @@ type SourceObservation struct {
 }
 
 func sourceState(ctx context.Context, tx *sql.Tx, key string) (string, error) {
-	var value string
-	err := tx.QueryRowContext(ctx, `select value from sync_state where key=?`, key).Scan(&value)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
+	value, err := syncStateValue(ctx, tx, key)
 	return strings.TrimSpace(value), err
 }
 
@@ -87,20 +83,7 @@ func migrateSources(ctx context.Context, tx *sql.Tx) error {
 }
 
 func txMessages(ctx context.Context, tx *sql.Tx) ([]Message, error) {
-	rows, err := tx.QueryContext(ctx, `select `+messageSelectColumns+` from messages`)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	var out []Message
-	for rows.Next() {
-		m, err := scanMessage(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, m)
-	}
-	return out, rows.Err()
+	return scanMessages(ctx, tx, `select `+messageSelectColumns+` from messages`)
 }
 
 func backfillSources(ctx context.Context, tx *sql.Tx, account, source string) error {
@@ -128,8 +111,9 @@ func eventDiscriminator(m Message) (string, bool) {
 	if m.RawType == whatsappReactionRawType {
 		target = m.MediaTitle
 	}
-	data, _ := json.Marshal([]any{m.ChatJID, m.MessageID, m.SenderJID, messageUnix(m), m.FromMe, m.RawType, target})
-	complete := m.ChatJID != "" && m.MessageID != "" && m.SenderJID != "" && validUnixTimestamp(messageUnix(m)) && messageUnix(m) != 0 && (m.RawType != whatsappReactionRawType || target != "")
+	ts := messageUnix(m)
+	data, _ := json.Marshal([]any{m.ChatJID, m.MessageID, m.SenderJID, ts, m.FromMe, m.RawType, target})
+	complete := m.ChatJID != "" && m.MessageID != "" && m.SenderJID != "" && validUnixTimestamp(ts) && (m.RawType != whatsappReactionRawType || target != "")
 	return string(data), complete
 }
 
@@ -313,20 +297,6 @@ func sameSourceRowEvent(a, b string) bool {
 	return true
 }
 
-func sourceAccount(m Message) string {
-	if m.sourceMapping != nil {
-		return m.sourceMapping.AccountIdentity
-	}
-	return ""
-}
-
-func sourceStore(m Message) string {
-	if m.sourceMapping != nil {
-		return m.sourceMapping.SourceStoreIdentity
-	}
-	return ""
-}
-
 func observableMessageJSON(m Message) (string, error) {
 	m.SourcePK = 0
 	m.SourceRowPK = 0
@@ -439,13 +409,6 @@ func restoreSources(ctx context.Context, tx *sql.Tx, data SnapshotData) error {
 		}
 	}
 	return nil
-}
-
-func revisionSourceRow(m Message) int64 {
-	if m.sourceMapping != nil {
-		return m.sourceMapping.SourceRowPK
-	}
-	return m.SourceRowPK
 }
 
 // Called only after source validation authorizes the existing same-store legacy

@@ -1,8 +1,6 @@
 package store
 
-import (
-	"time"
-)
+import "time"
 
 type ImportStats struct {
 	Mode                string    `json:"mode"`
@@ -77,11 +75,6 @@ type Chat struct {
 	Hidden         bool
 	RawSessionType int
 	MessageCount   int
-}
-
-type ChatFilter struct {
-	Limit      int
-	OnlyUnread bool
 }
 
 type Contact struct {

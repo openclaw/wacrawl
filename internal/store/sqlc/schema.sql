@@ -87,21 +87,6 @@ create table messages (
 	last_seen_at integer not null default 0
 );
 
-create index idx_messages_chat_ts on messages(chat_jid, ts);
-create index idx_messages_chat_msg on messages(chat_jid, msg_id);
-create index idx_messages_ts on messages(ts);
-create index idx_messages_sender on messages(sender_jid);
-
--- sqlc does not need FTS behavior here; it only validates archive-store writes.
--- Runtime schema.go creates the real fts5 virtual table.
-create table messages_fts (
-	rowid integer primary key,
-	text text,
-	chat text,
-	sender text,
-	media text
-);
-
 create table message_revisions (
 	id integer primary key autoincrement,
 	event_id text not null,
@@ -114,34 +99,8 @@ create table message_revisions (
 	reason text not null
 );
 
-create index idx_message_revisions_event on message_revisions(event_id, recorded_at desc, id desc);
-
 create table sync_state (
 	key text primary key,
 	value text not null,
 	updated_at integer not null
-);
-
-
-create table if not exists message_sources (
- account_identity text not null,
- source_store_identity text not null,
- source_row_pk integer not null,
- discriminator text not null,
- event_id text not null references messages(event_id) deferrable initially deferred,
- match_kind text not null,
- primary key(account_identity, source_store_identity, source_row_pk, discriminator)
-);
-create index if not exists idx_message_sources_event on message_sources(event_id);
-create table if not exists source_observations (
- account_identity text not null,
- source_store_identity text not null,
- source_row_pk integer not null,
- discriminator text not null,
- payload_hash text not null,
- payload_json text not null,
- recorded_at integer not null,
- primary key(account_identity, source_store_identity, source_row_pk, discriminator, payload_hash),
- foreign key(account_identity, source_store_identity, source_row_pk, discriminator)
- references message_sources(account_identity, source_store_identity, source_row_pk, discriminator)
 );
