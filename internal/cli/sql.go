@@ -61,13 +61,7 @@ func queryReadOnlySQL(ctx context.Context, dbPath string, query string) (sqlQuer
 	if err := validateReadOnlySQL(query); err != nil {
 		return sqlQueryResult{}, err
 	}
-	dsn, err := sqlitedsn.File(
-		dbPath,
-		sqlitedsn.P("mode", "ro"),
-		sqlitedsn.P("_pragma", "query_only(1)"),
-		sqlitedsn.P("_pragma", "busy_timeout(5000)"),
-		sqlitedsn.P("_pragma", "temp_store(MEMORY)"),
-	)
+	dsn, err := sqlitedsn.ReadOnly(dbPath)
 	if err != nil {
 		return sqlQueryResult{}, err
 	}
@@ -95,12 +89,12 @@ func queryReadOnlySQL(ctx context.Context, dbPath string, query string) (sqlQuer
 		columns: columns,
 		rows:    make([]map[string]any, 0),
 	}
+	values := make([]any, len(columns))
+	ptrs := make([]any, len(columns))
+	for i := range values {
+		ptrs[i] = &values[i]
+	}
 	for rows.Next() {
-		values := make([]any, len(columns))
-		ptrs := make([]any, len(columns))
-		for i := range values {
-			ptrs[i] = &values[i]
-		}
 		if err := rows.Scan(ptrs...); err != nil {
 			return sqlQueryResult{}, err
 		}
@@ -135,7 +129,7 @@ func uniqueSQLColumnNames(columns []string) []string {
 }
 
 func validateReadOnlySQL(query string) error {
-	trimmed := stripSQLLeadingComments(strings.TrimSpace(query))
+	trimmed := stripSQLLeadingComments(query)
 	if !readOnlySQLStartsWithSelect(trimmed) {
 		return errors.New(readOnlySelectError)
 	}
@@ -205,7 +199,7 @@ func hasAdditionalSQLStatement(query string) bool {
 			continue
 		}
 		if query[i] == ';' {
-			return strings.TrimSpace(stripSQLLeadingComments(query[i+1:])) != ""
+			return stripSQLLeadingComments(query[i+1:]) != ""
 		}
 	}
 	return false
@@ -268,22 +262,11 @@ func scanSQLBlockComment(query string, start int) int {
 func stripSQLLeadingComments(query string) string {
 	for {
 		query = strings.TrimSpace(query)
-		switch {
-		case strings.HasPrefix(query, "--"):
-			end := strings.IndexAny(query, "\r\n")
-			if end < 0 {
-				return ""
-			}
-			query = query[end+1:]
-		case strings.HasPrefix(query, "/*"):
-			end := strings.Index(query[2:], "*/")
-			if end < 0 {
-				return ""
-			}
-			query = query[end+4:]
-		default:
+		if !strings.HasPrefix(query, "--") && !strings.HasPrefix(query, "/*") {
 			return query
 		}
+		end, _ := scanSQLDelimited(query, 0)
+		query = query[end+1:]
 	}
 }
 

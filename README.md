@@ -1,4 +1,4 @@
-# wacrawl 🧾 — WhatsApp archaeology with encrypted receipts
+# wacrawl
 
 ![wacrawl banner](docs/assets/readme-banner.jpg)
 
@@ -8,7 +8,7 @@
 [![License](https://img.shields.io/github/license/openclaw/wacrawl?style=flat-square)](LICENSE)
 [![Homebrew](https://img.shields.io/badge/Homebrew-openclaw%2Ftap%2Fwacrawl-FBB040?style=flat-square&logo=homebrew&logoColor=black)](https://github.com/openclaw/homebrew-tap/blob/main/Formula/wacrawl.rb)
 
-`wacrawl` makes a read-only snapshot of the macOS WhatsApp Desktop databases and imports chats, contacts, messages, and media metadata into a local SQLite archive. It is for people who want fast local search, structured exports, a private web viewer, or encrypted Git backups without connecting to WhatsApp's network protocol.
+`wacrawl` imports chats, contacts, messages, and media metadata from a read-only snapshot of WhatsApp Desktop on macOS. Search the local SQLite archive, export contacts, browse conversations in a private web viewer, or back up the archive to encrypted Git snapshots.
 
 ![wacrawl web viewer](docs/assets/webui-chat-dark.png)
 
@@ -18,7 +18,7 @@ Upgrading from v0.3.13 or earlier? v0.4.0 migrates archives to schema 5. Preserv
 
 On macOS, v0.3.10 and newer require macOS 13 or newer. v0.3.9 remains the last release supporting macOS 12.
 
-Homebrew is the smallest path:
+Install with Homebrew.
 
 ```bash
 brew install openclaw/tap/wacrawl
@@ -26,13 +26,11 @@ brew install openclaw/tap/wacrawl
 
 Upgrade later with `brew upgrade openclaw/tap/wacrawl`.
 
-Or install from source with Go 1.27.0 or newer:
+To install from source, use Go 1.27.0 or newer.
 
 ```bash
 go install github.com/openclaw/wacrawl/cmd/wacrawl@latest
 ```
-
-Source builds with Go 1.27 also require macOS 13 or newer.
 
 Direct source discovery requires macOS and the desktop WhatsApp app. Release builds for macOS, Linux, and Windows can work with an existing archive or encrypted backup.
 
@@ -63,7 +61,7 @@ WhatsApp Desktop keeps its macOS data under:
 ~/Library/Group Containers/group.net.whatsapp.WhatsApp.shared
 ```
 
-`wacrawl` snapshots `ChatStorage.sqlite`, `ContactsV2.sqlite`, and their SQLite sidecars before reading. With `--copy-media`, it also copies referenced files from `Message/Media/`. Its own archive defaults to `~/.wacrawl/wacrawl.db`.
+`wacrawl` snapshots `ChatStorage.sqlite` and, when available, `ContactsV2.sqlite` and `Axolotl.sqlite`, including their SQLite sidecars. It uses account identifiers from the snapshot to prevent mixed-account imports. With `--copy-media`, it also copies referenced files from `Message/Media/` or `Media/`. Its own archive defaults to `~/.wacrawl/wacrawl.db`.
 
 Imports merge by stable source identity, retain older history that has disappeared from the current desktop snapshot, and preserve explicit edits and deletions as revisions or tombstones. Incoming group destinations do not count as account identities; distinct direct-account identities and mismatched archive bindings still stop the import. Use a separate `--db` for another WhatsApp account; source adoption and exact restore are deliberate operations described in the [command reference](docs/commands.md#import-and-sync).
 
@@ -103,7 +101,7 @@ with `--no-push`.
 `wacrawl backup` exports deterministic JSONL shards, compresses them, and encrypts them to one or more X25519 age recipients before Git sees the data. Copied media can travel in content-deduplicated encrypted blobs, and restores verify hashes and cross-table references before replacing the archive.
 
 ```bash
-wacrawl backup init --repo ~/Projects/backup-wacrawl --remote <git-url>
+wacrawl backup init --repo ~/Projects/backup-wacrawl
 wacrawl backup push
 wacrawl backup snapshots
 wacrawl backup pull
@@ -148,8 +146,6 @@ Run `wacrawl help <command>` or open the [full command reference](docs/commands.
 
 macOS CI runs on the Apple Silicon macOS 27 `xcode-27` image while retaining
 the macOS 13 deployment target.
-
-Requires Go 1.27.0 or newer.
 
 The preferred build toolchain is Go 1.27.5, selected automatically by `go.mod` and CI. The source minimum remains Go 1.27.0.
 

@@ -20,13 +20,10 @@ const (
 )
 
 func parseArchiveSyncMode(value string) (archiveSyncMode, error) {
-	switch archiveSyncMode(strings.TrimSpace(value)) {
-	case archiveSyncAuto:
-		return archiveSyncAuto, nil
-	case archiveSyncAlways:
-		return archiveSyncAlways, nil
-	case archiveSyncNever:
-		return archiveSyncNever, nil
+	mode := archiveSyncMode(strings.TrimSpace(value))
+	switch mode {
+	case archiveSyncAuto, archiveSyncAlways, archiveSyncNever:
+		return mode, nil
 	default:
 		return "", fmt.Errorf("--sync must be one of auto, always, never")
 	}
@@ -103,10 +100,7 @@ func sourceAheadOfArchive(source whatsappdb.Source, status store.Status) bool {
 	if snapshotAt.IsZero() {
 		snapshotAt = status.LastImportAt
 	}
-	if cache.SQLiteModifiedAfter(source.ContactsDB, snapshotAt) {
-		return true
-	}
-	if cache.SQLiteModifiedAfter(source.ChatDB, snapshotAt) {
+	if cache.SQLiteModifiedAfter(source.ContactsDB, snapshotAt) || cache.SQLiteModifiedAfter(source.ChatDB, snapshotAt) {
 		return true
 	}
 	if strings.TrimSpace(source.NewestMessage) == "" {

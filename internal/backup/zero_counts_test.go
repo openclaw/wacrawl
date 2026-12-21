@@ -82,7 +82,7 @@ func zeroCountOptions(t *testing.T) Options {
 	if err := os.Mkdir(cfg.Repo, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	recipient, err := EnsureIdentity(cfg.Identity)
+	recipient, err := ckbackup.EnsureIdentity(cfg.Identity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,11 +97,7 @@ func zeroCountOptions(t *testing.T) Options {
 
 func zeroCountGit(t *testing.T, repo string, args ...string) string {
 	t.Helper()
-	data, err := scopeGit(context.Background(), repo, args...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
+	return string(auditGitBytes(t, repo, args...))
 }
 
 func zeroCountManifest(t *testing.T, opts Options, messages, revisions int) ckbackup.Manifest {

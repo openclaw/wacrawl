@@ -450,13 +450,21 @@ func TestReadSourceIdentity(t *testing.T) {
 	})
 }
 
+func readFixtureAccount(ctx context.Context, accountPath, chatPath string) (string, []string, error) {
+	ids, err := incomingMessageAccountIDs(ctx, chatPath)
+	if err != nil {
+		return "", nil, err
+	}
+	return readAccountIdentity(ctx, accountPath, ids)
+}
+
 func TestReadAccountIdentity(t *testing.T) {
 	ctx := context.Background()
 	source := t.TempDir()
 	createFixtureDBs(t, source)
 	path := filepath.Join(source, axolotlDBName)
 	chatPath := filepath.Join(source, chatDBName)
-	before, _, err := readAccountIdentity(ctx, path, chatPath)
+	before, _, err := readFixtureAccount(ctx, path, chatPath)
 	if err != nil || !strings.HasPrefix(before, "wa-account:") {
 		t.Fatalf("account identity = %q, %v", before, err)
 	}
@@ -468,11 +476,11 @@ func TestReadAccountIdentity(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	after, _, err := readAccountIdentity(ctx, path, chatPath)
+	after, _, err := readFixtureAccount(ctx, path, chatPath)
 	if err != nil || after == before || !strings.HasPrefix(after, "wa-account:") {
 		t.Fatalf("account switch identity: before=%q after=%q err=%v", before, after, err)
 	}
-	if identity, _, err := readAccountIdentity(ctx, filepath.Join(t.TempDir(), axolotlDBName), filepath.Join(t.TempDir(), chatDBName)); err != nil || identity != "" {
+	if identity, _, err := readFixtureAccount(ctx, filepath.Join(t.TempDir(), axolotlDBName), filepath.Join(t.TempDir(), chatDBName)); err != nil || identity != "" {
 		t.Fatalf("missing account database identity = %q, %v", identity, err)
 	}
 
@@ -486,7 +494,7 @@ func TestReadAccountIdentity(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := readAccountIdentity(ctx, filepath.Join(ambiguous, axolotlDBName), filepath.Join(ambiguous, chatDBName)); err == nil || !strings.Contains(err.Error(), "multiple WhatsApp account identities") || strings.Contains(err.Error(), "--restore") {
+	if _, _, err := readFixtureAccount(ctx, filepath.Join(ambiguous, axolotlDBName), filepath.Join(ambiguous, chatDBName)); err == nil || !strings.Contains(err.Error(), "multiple WhatsApp account identities") || strings.Contains(err.Error(), "--restore") {
 		t.Fatalf("ambiguous account identity error = %v", err)
 	}
 }
@@ -503,7 +511,7 @@ func TestReadAccountIdentityFallbacks(t *testing.T) {
 		if err := db.Close(); err != nil {
 			t.Fatal(err)
 		}
-		identity, _, err := readAccountIdentity(ctx, path, filepath.Join(t.TempDir(), chatDBName))
+		identity, _, err := readFixtureAccount(ctx, path, filepath.Join(t.TempDir(), chatDBName))
 		if err != nil || !strings.HasPrefix(identity, "wa-account:") {
 			t.Fatalf("ZMD account fallback = %q, %v", identity, err)
 		}
@@ -539,7 +547,7 @@ insert into ZWAMESSAGE values (1, 'remote@s.whatsapp.net');`)
 		if err := db.Close(); err != nil {
 			t.Fatal(err)
 		}
-		identity, legacy, err := readAccountIdentity(ctx, axolotlPath, chatPath)
+		identity, legacy, err := readFixtureAccount(ctx, axolotlPath, chatPath)
 		if err != nil || !strings.HasPrefix(identity, "wa-account:") {
 			t.Fatalf("message recipient fallback = %q, %v", identity, err)
 		}
@@ -560,7 +568,7 @@ insert into ZWAMESSAGE values (0, 'owner-b@s.whatsapp.net');`)
 		if err := db.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := readAccountIdentity(ctx, filepath.Join(t.TempDir(), axolotlDBName), chatPath); err == nil || !strings.Contains(err.Error(), "multiple WhatsApp account identities") {
+		if _, _, err := readFixtureAccount(ctx, filepath.Join(t.TempDir(), axolotlDBName), chatPath); err == nil || !strings.Contains(err.Error(), "multiple WhatsApp account identities") {
 			t.Fatalf("ambiguous message recipients error = %v", err)
 		}
 	})
@@ -577,7 +585,7 @@ insert into ZWAMESSAGE values (0, ' 123@G.US ');`)
 		if err := db.Close(); err != nil {
 			t.Fatal(err)
 		}
-		identity, _, err := readAccountIdentity(ctx, filepath.Join(t.TempDir(), axolotlDBName), chatPath)
+		identity, _, err := readFixtureAccount(ctx, filepath.Join(t.TempDir(), axolotlDBName), chatPath)
 		if err != nil || !strings.HasPrefix(identity, "wa-account:") {
 			t.Fatalf("owner plus group recipient identity = %q, %v", identity, err)
 		}
@@ -602,7 +610,7 @@ insert into ZWAMESSAGE values (0, ' 123@G.US ');`)
 		if err := db.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := readAccountIdentity(ctx, axolotlPath, chatPath); err == nil || !strings.Contains(err.Error(), "does not match") {
+		if _, _, err := readFixtureAccount(ctx, axolotlPath, chatPath); err == nil || !strings.Contains(err.Error(), "does not match") {
 			t.Fatalf("account metadata mismatch error = %v", err)
 		}
 	})
@@ -616,7 +624,7 @@ insert into ZWAMESSAGE values (0, ' 123@G.US ');`)
 		if err := db.Close(); err != nil {
 			t.Fatal(err)
 		}
-		identity, _, err := readAccountIdentity(ctx, path, filepath.Join(t.TempDir(), chatDBName))
+		identity, _, err := readFixtureAccount(ctx, path, filepath.Join(t.TempDir(), chatDBName))
 		if err != nil || identity != "" {
 			t.Fatalf("empty schema identity = %q, %v", identity, err)
 		}
@@ -1205,7 +1213,7 @@ func TestFileMaterializedRegularFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !fileMaterialized(info) {
+	if !mediaMaterialized(info) {
 		t.Fatal("regular local file should be materialized")
 	}
 }

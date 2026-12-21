@@ -75,7 +75,7 @@ func copyArchiveMedia(messages []store.Message, sourceRoot, mediaRoot string) (i
 // mediaMaterialized reports whether a media file's bytes are already on disk.
 // Tests replace this to simulate macOS SF_DATALESS (iCloud) stubs.
 var (
-	mediaMaterialized    = fileMaterialized
+	mediaMaterialized    = mediafile.Materialized
 	openMediaFileForCopy = mediafile.Open
 )
 
@@ -88,7 +88,7 @@ func normalizeMediaReadError(src string, err error) error {
 	if os.IsNotExist(err) {
 		return fmt.Errorf("%w: %s", errMediaMissing, src)
 	}
-	if mediaReadWouldBlock(err) {
+	if mediafile.ReadWouldBlock(err) {
 		return fmt.Errorf("%w: %s", errMediaNotDownloaded, src)
 	}
 	return err
@@ -104,7 +104,7 @@ func resolveDesktopMediaPath(sourceRoot, dbPath string) string {
 		return ""
 	}
 	candidates := []string{filepath.Join(sourceRoot, rel)}
-	if firstPathElement(rel) == "Media" {
+	if strings.HasPrefix(rel, "Media"+string(filepath.Separator)) {
 		candidates = append([]string{filepath.Join(sourceRoot, "Message", rel)}, candidates...)
 	}
 	for _, candidate := range candidates {
@@ -137,14 +137,4 @@ func cleanDesktopMediaRel(path string) string {
 		}
 	}
 	return ""
-}
-
-func firstPathElement(path string) string {
-	if path == "." || path == "" {
-		return ""
-	}
-	if i := strings.IndexRune(path, os.PathSeparator); i >= 0 {
-		return path[:i]
-	}
-	return path
 }

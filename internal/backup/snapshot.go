@@ -56,41 +56,24 @@ func readSnapshot(cfg Config, manifest Manifest) (store.SnapshotData, error) {
 func decodeSnapshot(shards []ckbackup.DecodedShard) (store.SnapshotData, error) {
 	var data store.SnapshotData
 	for _, shard := range shards {
+		var err error
 		switch shard.Entry.Table {
 		case "message_sources":
-			if err := ckbackup.DecodeJSONL(shard.Plaintext, &data.Sources); err != nil {
-				return store.SnapshotData{}, err
-			}
+			err = ckbackup.DecodeJSONL(shard.Plaintext, &data.Sources)
 		case "source_observations":
-			if err := ckbackup.DecodeJSONL(shard.Plaintext, &data.Observations); err != nil {
-				return store.SnapshotData{}, err
-			}
+			err = ckbackup.DecodeJSONL(shard.Plaintext, &data.Observations)
 		case "contacts":
-			if err := ckbackup.DecodeJSONL(shard.Plaintext, &data.Contacts); err != nil {
-				return store.SnapshotData{}, err
-			}
+			err = ckbackup.DecodeJSONL(shard.Plaintext, &data.Contacts)
 		case "chats":
-			if err := ckbackup.DecodeJSONL(shard.Plaintext, &data.Chats); err != nil {
-				return store.SnapshotData{}, err
-			}
+			err = ckbackup.DecodeJSONL(shard.Plaintext, &data.Chats)
 		case "groups":
-			if err := ckbackup.DecodeJSONL(shard.Plaintext, &data.Groups); err != nil {
-				return store.SnapshotData{}, err
-			}
+			err = ckbackup.DecodeJSONL(shard.Plaintext, &data.Groups)
 		case "group_participants":
-			if err := ckbackup.DecodeJSONL(shard.Plaintext, &data.Participants); err != nil {
-				return store.SnapshotData{}, err
-			}
+			err = ckbackup.DecodeJSONL(shard.Plaintext, &data.Participants)
 		case "messages":
-			var messages []store.Message
-			if err := ckbackup.DecodeJSONL(shard.Plaintext, &messages); err != nil {
-				return store.SnapshotData{}, err
-			}
-			data.Messages = append(data.Messages, messages...)
+			err = ckbackup.DecodeJSONL(shard.Plaintext, &data.Messages)
 		case "message_revisions":
-			if err := ckbackup.DecodeJSONL(shard.Plaintext, &data.Revisions); err != nil {
-				return store.SnapshotData{}, err
-			}
+			err = ckbackup.DecodeJSONL(shard.Plaintext, &data.Revisions)
 		case "archive_identity":
 			var identities []archiveIdentity
 			if err := ckbackup.DecodeJSONL(shard.Plaintext, &identities); err != nil {
@@ -105,6 +88,9 @@ func decodeSnapshot(shards []ckbackup.DecodedShard) (store.SnapshotData, error) 
 			}
 		default:
 			return store.SnapshotData{}, fmt.Errorf("unknown backup table %q", shard.Entry.Table)
+		}
+		if err != nil {
+			return store.SnapshotData{}, err
 		}
 	}
 	slices.SortFunc(data.Messages, compareMessages)

@@ -32,7 +32,7 @@ To validate the current source and signed build pipeline without creating a tag,
 gh workflow run release-unified.yml \
   --repo openclaw/wacrawl \
   --ref main \
-  -f version=0.4.4 \
+  -f version=0.5.3 \
   -f dry_run=true
 ```
 
@@ -45,10 +45,9 @@ Local builds and snapshots require no signing credentials:
 ```bash
 make build
 make snapshot
-make verify-release VERSION=vX.Y.Z
 ```
 
-They are suitable for development and cross-platform CI, but they are not official signed macOS artifacts.
+Snapshots are unsigned. On macOS, use `make verify-release VERSION=vX.Y.Z` only with signed, notarized release archives for both architectures and their `checksums.txt` in `dist/`.
 
 The release publishes archives for:
 

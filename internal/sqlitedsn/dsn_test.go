@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -20,7 +21,7 @@ func TestFileBuildsAbsoluteSQLiteURI(t *testing.T) {
 		{name: "absolute", path: filepath.Join(root, "absolute one?#.db"), want: filepath.Join(root, "absolute one?#.db")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := File(tc.path, P("mode", "ro"), P("_pragma", "query_only(1)"))
+			got, err := ReadOnly(tc.path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -36,7 +37,7 @@ func TestFileBuildsAbsoluteSQLiteURI(t *testing.T) {
 				t.Fatalf("uri = %q, path = %q, want %q", got, u.Path, wantURIPath)
 			}
 			query := u.Query()
-			if query.Get("mode") != "ro" || query.Get("_pragma") != "query_only(1)" {
+			if query.Get("mode") != "ro" || !slices.Equal(query["_pragma"], []string{"query_only(1)", "busy_timeout(5000)", "temp_store(MEMORY)"}) {
 				t.Fatalf("query = %#v", query)
 			}
 		})

@@ -13,6 +13,9 @@ data/groups.jsonl.gz.age
 data/group_participants.jsonl.gz.age
 data/messages/YYYY/MM.jsonl.gz.age
 data/message_revisions.jsonl.gz.age
+data/archive_identity.jsonl.gz.age
+data/message_sources.jsonl.gz.age
+data/source_observations.jsonl.gz.age
 data/files/index*.jsonl.gz.age
 data/files/objects/OPAQUE_ID.gz.age
 ```
@@ -26,9 +29,7 @@ Copied media is included by default. Identical files share one encrypted blob wi
 Initialize the backup checkout and a local age identity:
 
 ```bash
-wacrawl backup init \
-  --repo ~/Projects/backup-wacrawl \
-  --remote <git-url>
+wacrawl backup init --repo ~/Projects/backup-wacrawl
 ```
 
 There is no default remote. Without `--remote`, a saved `remote`, or an existing
@@ -37,11 +38,9 @@ Existing saved remotes and origins keep working without silent rewrites; an
 existing origin takes precedence. Output reports `pushed=false` when no upload
 occurs. `--no-push` also keeps changes local when a remote exists.
 
-For a local-only checkout, run `wacrawl backup init` without `--remote`. To upload
-later, configure its origin with `git -C ~/Projects/backup-wacrawl remote add origin <git-url>`
-and run `wacrawl backup push`.
+To upload later, add an origin with `git -C ~/Projects/backup-wacrawl remote add origin <git-url>` and run `wacrawl backup push`. Replace `<git-url>` with the URL of your backup repository.
 
-This writes `~/.wacrawl/backup.json`, creates `~/.wacrawl/age.key` if needed, clones or initializes the local checkout, and prints the public age recipient.
+`backup init` writes `~/.wacrawl/backup.json`, creates `~/.wacrawl/age.key` if needed, clones or initializes the local checkout, and prints the public age recipient.
 
 ```json
 {

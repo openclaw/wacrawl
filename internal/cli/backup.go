@@ -3,9 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/openclaw/wacrawl/internal/backup"
@@ -27,37 +25,50 @@ func (a *app) runBackup(ctx context.Context, args []string) error {
 		}
 		return usageErr(fmt.Errorf("unknown backup help topic %q", strings.Join(args[1:], " ")))
 	}
-	switch args[0] {
+	command := args[0]
+	fs := commandFlags("backup " + command)
+	var opts backup.Options
+	fs.StringVar(&opts.ConfigPath, "config", backup.DefaultConfigPath(), "")
+	fs.StringVar(&opts.Repo, "repo", "", "")
+	fs.StringVar(&opts.Remote, "remote", "", "")
+	fs.StringVar(&opts.Identity, "identity", "", "")
+	fs.Func("recipient", "", func(value string) error {
+		opts.Recipients = append(opts.Recipients, value)
+		return nil
+	})
+	noPush := fs.Bool("no-push", false, "")
+	var run func(context.Context, backup.Options) error
+	switch command {
 	case "init":
-		return a.runBackupInit(ctx, args[1:])
-	case "push":
-		return a.runBackupPush(ctx, args[1:])
-	case "pull":
-		return a.runBackupPull(ctx, args[1:])
+		run = a.runBackupInit
 	case "status":
-		return a.runBackupStatus(ctx, args[1:])
+		run = a.runBackupStatus
+	case "push":
+		run = a.runBackupPush
+		fs.StringVar(&opts.Tag, "tag", "", "")
+		fs.BoolVar(&opts.NoMedia, "no-media", false, "")
+	case "pull":
+		run = a.runBackupPull
+		fs.StringVar(&opts.Ref, "ref", "", "")
+		fs.BoolVar(&opts.NoMedia, "no-media", false, "")
 	case "snapshots":
-		return a.runBackupSnapshots(ctx, args[1:])
+		run = a.runBackupSnapshots
+		fs.IntVar(&opts.Limit, "limit", 20, "")
 	default:
-		return usageErr(fmt.Errorf("unknown backup command %q", args[0]))
+		return usageErr(fmt.Errorf("unknown backup command %q", command))
 	}
+	if ok, err := a.parseFlags(fs, args[1:]); !ok {
+		return err
+	}
+	if command == "init" || command == "push" {
+		opts.Push = !*noPush
+		opts.ArchivePath, opts.SourcePath = a.dbPath, a.source
+	}
+	return run(ctx, opts)
 }
 
-func (a *app) runBackupInit(ctx context.Context, args []string) error {
-	fs, opts, noPush := backupFlagSet("backup init")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			printCommandUsage(a.stdout, "backup", "init")
-			return nil
-		}
-		return usageErr(err)
-	}
-	if fs.NArg() != 0 {
-		return usageErr(errors.New("backup init takes flags only"))
-	}
-	opts.Push = !*noPush
-	opts.ArchivePath, opts.SourcePath = a.dbPath, a.source
-	cfg, recipient, err := backup.Init(ctx, *opts)
+func (a *app) runBackupInit(ctx context.Context, opts backup.Options) error {
+	cfg, recipient, err := backup.Init(ctx, opts)
 	if err != nil {
 		return err
 	}
@@ -72,27 +83,12 @@ func (a *app) runBackupInit(ctx context.Context, args []string) error {
 	return err
 }
 
-func (a *app) runBackupPush(ctx context.Context, args []string) error {
-	fs, opts, noPush := backupFlagSet("backup push")
-	fs.StringVar(&opts.Tag, "tag", "", "")
-	fs.BoolVar(&opts.NoMedia, "no-media", false, "")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			printCommandUsage(a.stdout, "backup", "push")
-			return nil
-		}
-		return usageErr(err)
-	}
-	if fs.NArg() != 0 {
-		return usageErr(errors.New("backup push takes flags only"))
-	}
-	opts.Push = !*noPush
-	opts.ArchivePath, opts.SourcePath = a.dbPath, a.source
-	if err := backup.ValidateWriteOptions(*opts); err != nil {
+func (a *app) runBackupPush(ctx context.Context, opts backup.Options) error {
+	if err := backup.ValidateWriteOptions(opts); err != nil {
 		return err
 	}
 	return a.withArchiveStore(ctx, func(st *store.Store) error {
-		result, err := backup.Push(ctx, st, *opts)
+		result, err := backup.Push(ctx, st, opts)
 		if err != nil {
 			return err
 		}
@@ -100,22 +96,9 @@ func (a *app) runBackupPush(ctx context.Context, args []string) error {
 	})
 }
 
-func (a *app) runBackupPull(ctx context.Context, args []string) error {
-	fs, opts, _ := backupFlagSet("backup pull")
-	fs.StringVar(&opts.Ref, "ref", "", "")
-	fs.BoolVar(&opts.NoMedia, "no-media", false, "")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			printCommandUsage(a.stdout, "backup", "pull")
-			return nil
-		}
-		return usageErr(err)
-	}
-	if fs.NArg() != 0 {
-		return usageErr(errors.New("backup pull takes flags only"))
-	}
+func (a *app) runBackupPull(ctx context.Context, opts backup.Options) error {
 	return a.withStore(ctx, func(st *store.Store) error {
-		result, err := backup.Pull(ctx, st, *opts)
+		result, err := backup.Pull(ctx, st, opts)
 		if err != nil {
 			return err
 		}
@@ -123,23 +106,11 @@ func (a *app) runBackupPull(ctx context.Context, args []string) error {
 	})
 }
 
-func (a *app) runBackupSnapshots(ctx context.Context, args []string) error {
-	fs, opts, _ := backupFlagSet("backup snapshots")
-	fs.IntVar(&opts.Limit, "limit", 20, "")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			printCommandUsage(a.stdout, "backup", "snapshots")
-			return nil
-		}
-		return usageErr(err)
-	}
-	if fs.NArg() != 0 {
-		return usageErr(errors.New("backup snapshots takes flags only"))
-	}
+func (a *app) runBackupSnapshots(ctx context.Context, opts backup.Options) error {
 	if opts.Limit < 1 {
 		return usageErr(errors.New("backup snapshots --limit must be greater than zero"))
 	}
-	snapshots, repo, err := backup.Snapshots(ctx, *opts)
+	snapshots, repo, err := backup.Snapshots(ctx, opts)
 	if err != nil {
 		return err
 	}
@@ -149,19 +120,8 @@ func (a *app) runBackupSnapshots(ctx context.Context, args []string) error {
 	return a.print(snapshots)
 }
 
-func (a *app) runBackupStatus(ctx context.Context, args []string) error {
-	fs, opts, _ := backupFlagSet("backup status")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			printCommandUsage(a.stdout, "backup", "status")
-			return nil
-		}
-		return usageErr(err)
-	}
-	if fs.NArg() != 0 {
-		return usageErr(errors.New("backup status takes flags only"))
-	}
-	manifest, repo, err := backup.Status(ctx, *opts)
+func (a *app) runBackupStatus(ctx context.Context, opts backup.Options) error {
+	manifest, repo, err := backup.Status(ctx, opts)
 	if err != nil {
 		return err
 	}
@@ -173,20 +133,4 @@ func (a *app) runBackupStatus(ctx context.Context, args []string) error {
 	}
 	_, err = fmt.Fprintf(a.stdout, "repo=%s\n", repo)
 	return err
-}
-
-func backupFlagSet(name string) (*flag.FlagSet, *backup.Options, *bool) {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	opts := &backup.Options{}
-	fs.StringVar(&opts.ConfigPath, "config", backup.DefaultConfigPath(), "")
-	fs.StringVar(&opts.Repo, "repo", "", "")
-	fs.StringVar(&opts.Remote, "remote", "", "")
-	fs.StringVar(&opts.Identity, "identity", "", "")
-	fs.Func("recipient", "", func(value string) error {
-		opts.Recipients = append(opts.Recipients, value)
-		return nil
-	})
-	noPush := fs.Bool("no-push", false, "")
-	return fs, opts, noPush
 }
