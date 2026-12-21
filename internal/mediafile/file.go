@@ -43,8 +43,13 @@ func Resolve(name string) (string, error) {
 }
 
 func Within(root, name string) bool {
+	_, ok := Relative(root, name)
+	return ok
+}
+
+func Relative(root, name string) (string, bool) {
 	rel, err := filepath.Rel(root, name)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+	return rel, err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
 func Stat(root, name string) (os.FileInfo, error) {
@@ -79,7 +84,8 @@ func Open(root, name string) (*os.File, error) {
 }
 
 func openRoot(root, name string) (*os.Root, string, error) {
-	if filepath.Clean(name) != name || !Within(root, name) || name == root {
+	rel, ok := Relative(root, name)
+	if filepath.Clean(name) != name || !ok || name == root {
 		return nil, "", errors.New("media path is outside its selected root")
 	}
 	info, err := os.Lstat(root)
@@ -88,10 +94,6 @@ func openRoot(root, name string) (*os.Root, string, error) {
 	}
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, "", errors.New("media root is not a regular directory")
-	}
-	rel, err := filepath.Rel(root, name)
-	if err != nil {
-		return nil, "", err
 	}
 	r, err := os.OpenRoot(root)
 	return r, rel, err

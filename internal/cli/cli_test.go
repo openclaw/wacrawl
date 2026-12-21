@@ -588,6 +588,28 @@ func TestRunUsageErrors(t *testing.T) {
 	}
 }
 
+func TestFlagsStopBeforeOpeningArchive(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	path := filepath.Join(t.TempDir(), "archive.db")
+	for _, cmd := range []string{"sync", "status", "chats", "unread", "messages", "backup push", "backup pull", "backup snapshots", "backup status", "backup init"} {
+		args := append([]string{"--db", path}, strings.Fields(cmd)...)
+		for _, arg := range []string{"--help", "extra", "--bogus"} {
+			var out, stderr bytes.Buffer
+			err := Run(t.Context(), append(args, arg), &out, &stderr)
+			if arg == "--help" {
+				if err != nil || !strings.Contains(out.String(), "wacrawl "+cmd) {
+					t.Fatalf("%s help: %v, %q", cmd, err, out.String())
+				}
+			} else if ExitCode(err) != 2 {
+				t.Fatalf("%s %s: expected a usage error, got %v", cmd, arg, err)
+			}
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Fatalf("%s %s touched the archive: %v", cmd, arg, err)
+			}
+		}
+	}
+}
+
 func TestRunHelpMenus(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -983,7 +1005,7 @@ func TestCLIHelpers(t *testing.T) {
 	if _, err := parseTime("2026-04-25T12:00:00Z"); err != nil {
 		t.Fatal(err)
 	}
-	if formatTime(timeZero()) != "-" {
+	if formatTime(time.Time{}) != "-" {
 		t.Fatal("zero time should format as dash")
 	}
 	if firstNonEmpty("", "x") != "x" || firstNonEmpty("", "") != "" {
@@ -1001,6 +1023,10 @@ func TestCLIHelpers(t *testing.T) {
 	}
 	if _, _, err := splitSearchArgs([]string{"--limit"}); err == nil {
 		t.Fatal("expected missing flag value error")
+	}
+	args, query, err = splitSearchArgs([]string{"--limit=5", "launch", "--sender=alice"})
+	if err != nil || query != "launch" || strings.Join(args, " ") != "--limit=5 --sender=alice" {
+		t.Fatalf("inline flags consumed the query: %v %q %v", args, query, err)
 	}
 	fs := flag.NewFlagSet("test", flag.ContinueOnError)
 	flags := bindMessageFlags(fs)
@@ -1021,8 +1047,6 @@ func TestCLIHelpers(t *testing.T) {
 		t.Fatal("expected invalid sync mode error")
 	}
 }
-
-func timeZero() (out time.Time) { return out }
 
 func createDesktopFixture(t *testing.T, dir string) {
 	t.Helper()

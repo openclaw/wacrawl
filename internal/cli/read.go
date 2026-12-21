@@ -3,26 +3,14 @@ package cli
 import (
 	"context"
 	"errors"
-	"flag"
-	"fmt"
-	"io"
 
 	"github.com/openclaw/wacrawl/internal/store"
 	"github.com/openclaw/wacrawl/internal/whatsappdb"
 )
 
 func (a *app) runStatus(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("status", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			printCommandUsage(a.stdout, "status")
-			return nil
-		}
-		return usageErr(err)
-	}
-	if fs.NArg() != 0 {
-		return usageErr(errors.New("status takes flags only"))
+	if ok, err := a.parseFlags(commandFlags("status"), args); !ok {
+		return err
 	}
 	return a.withArchiveStore(ctx, func(st *store.Store) error {
 		status, err := st.Status(ctx)
@@ -34,53 +22,37 @@ func (a *app) runStatus(ctx context.Context, args []string) error {
 }
 
 func (a *app) runDoctor(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := commandFlags("doctor")
 	source := fs.String("source", a.source, "")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			printCommandUsage(a.stdout, "doctor")
-			return nil
-		}
-		return usageErr(err)
-	}
-	if fs.NArg() != 0 {
-		return usageErr(errors.New("doctor takes flags only"))
+	if ok, err := a.parseFlags(fs, args); !ok {
+		return err
 	}
 	src, err := whatsappdb.Discover(ctx, *source)
 	if err != nil {
 		return err
 	}
-	report := map[string]any{
+	return a.print(map[string]any{
 		"desktop":  src,
 		"db_path":  a.dbPath,
 		"readonly": true,
-	}
-	return a.print(report)
+	})
 }
 
 func (a *app) runImport(ctx context.Context, command string, args []string) error {
-	fs := flag.NewFlagSet(command, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	source := fs.String("source", a.source, "")
-	copyMedia := fs.Bool("copy-media", false, "")
-	restore := fs.Bool("restore", false, "")
-	adoptSource := fs.Bool("adopt-source", false, "")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			printCommandUsage(a.stdout, command)
-			return nil
-		}
-		return usageErr(err)
+	fs := commandFlags(command)
+	var opts whatsappdb.ImportOptions
+	fs.StringVar(&opts.SourcePath, "source", a.source, "")
+	fs.BoolVar(&opts.CopyMedia, "copy-media", false, "")
+	fs.BoolVar(&opts.Restore, "restore", false, "")
+	fs.BoolVar(&opts.AdoptSource, "adopt-source", false, "")
+	if ok, err := a.parseFlags(fs, args); !ok {
+		return err
 	}
-	if fs.NArg() != 0 {
-		return usageErr(fmt.Errorf("%s takes flags only", command))
-	}
-	if *restore && *adoptSource {
+	if opts.Restore && opts.AdoptSource {
 		return usageErr(errors.New("--restore and --adopt-source are mutually exclusive"))
 	}
 	return a.withStore(ctx, func(st *store.Store) error {
-		stats, err := whatsappdb.ImportWithOptions(ctx, st, whatsappdb.ImportOptions{SourcePath: *source, CopyMedia: *copyMedia, Restore: *restore, AdoptSource: *adoptSource})
+		stats, err := whatsappdb.ImportWithOptions(ctx, st, opts)
 		if err != nil {
 			return err
 		}
@@ -88,54 +60,22 @@ func (a *app) runImport(ctx context.Context, command string, args []string) erro
 	})
 }
 
-func (a *app) runChats(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("chats", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+func (a *app) runChats(ctx context.Context, command string, args []string) error {
+	fs := commandFlags(command)
 	limit := fs.Int("limit", 50, "")
-	unread := fs.Bool("unread", false, "")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			printCommandUsage(a.stdout, "chats")
-			return nil
-		}
-		return usageErr(err)
+	unread := command == "unread"
+	if !unread {
+		fs.BoolVar(&unread, "unread", false, "")
 	}
-	if fs.NArg() != 0 {
-		return usageErr(errors.New("chats takes flags only"))
+	if ok, err := a.parseFlags(fs, args); !ok {
+		return err
 	}
 	return a.withArchiveStore(ctx, func(st *store.Store) error {
-		var (
-			chats []store.Chat
-			err   error
-		)
-		if *unread {
-			chats, err = st.ListUnreadChats(ctx, *limit)
-		} else {
-			chats, err = st.ListChats(ctx, *limit)
+		list := st.ListChats
+		if unread {
+			list = st.ListUnreadChats
 		}
-		if err != nil {
-			return err
-		}
-		return a.print(chats)
-	})
-}
-
-func (a *app) runUnread(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("unread", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	limit := fs.Int("limit", 50, "")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			printCommandUsage(a.stdout, "unread")
-			return nil
-		}
-		return usageErr(err)
-	}
-	if fs.NArg() != 0 {
-		return usageErr(errors.New("unread takes flags only"))
-	}
-	return a.withArchiveStore(ctx, func(st *store.Store) error {
-		chats, err := st.ListUnreadChats(ctx, *limit)
+		chats, err := list(ctx, *limit)
 		if err != nil {
 			return err
 		}

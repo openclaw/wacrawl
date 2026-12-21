@@ -11,11 +11,12 @@ func controlManifest() control.Manifest {
 	m := control.NewManifest("wacrawl", "WhatsApp Crawl", "wacrawl")
 	m.Description = "Local-first WhatsApp Desktop archive crawler."
 	m.Branding = control.Branding{SymbolName: "message.fill", AccentColor: "#25d366", BundleIdentifier: "net.whatsapp.WhatsApp"}
+	db := defaultDBPath()
 	m.Paths = control.Paths{
 		DefaultConfig:   backup.DefaultConfigPath(),
-		DefaultDatabase: defaultDBPath(),
-		DefaultCache:    filepath.Join(filepath.Dir(defaultDBPath()), "cache"),
-		DefaultLogs:     filepath.Join(filepath.Dir(defaultDBPath()), "logs"),
+		DefaultDatabase: db,
+		DefaultCache:    filepath.Join(filepath.Dir(db), "cache"),
+		DefaultLogs:     filepath.Join(filepath.Dir(db), "logs"),
 	}
 	m.Capabilities = []string{"metadata", "doctor", "status", "sync", "search", "sql", "web", "backup"}
 	m.Privacy = control.Privacy{ContainsPrivateMessages: true, ExportsSecrets: false, LocalOnlyScopes: []string{"whatsapp-desktop", "sqlite", "encrypted-git-backup"}}

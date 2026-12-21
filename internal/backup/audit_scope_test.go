@@ -92,7 +92,7 @@ func TestAuditInitPreservesIdentityOnCaseInsensitiveFilesystem(t *testing.T) {
 	if _, _, err := Init(context.Background(), opts); err == nil {
 		t.Fatal("accepted case-equivalent config and identity")
 	}
-	if _, err := RecipientFromIdentity(opts.Identity); err != nil {
+	if _, err := ckbackup.RecipientFromIdentity(opts.Identity); err != nil {
 		t.Fatalf("generated identity was overwritten: %v", err)
 	}
 	if _, err := os.Stat(opts.Repo); !os.IsNotExist(err) {
@@ -166,7 +166,7 @@ func testAuditBackupCommitOwnsLiteralCurrentAndPriorPaths(t *testing.T, stagedDe
 	t.Helper()
 	ctx := context.Background()
 	cfg := Config{Repo: t.TempDir()}
-	recipient, err := EnsureIdentity(filepath.Join(t.TempDir(), "age.key"))
+	recipient, err := ckbackup.EnsureIdentity(filepath.Join(t.TempDir(), "age.key"))
 	if err != nil {
 		t.Fatal(err)
 	}

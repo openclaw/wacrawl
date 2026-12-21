@@ -15,10 +15,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/openclaw/wacrawl/internal/mediafile"
 	"github.com/openclaw/wacrawl/internal/store"
 )
 
@@ -29,8 +31,6 @@ const (
 	snippetStartMarker = "\ue000"
 	snippetEndMarker   = "\ue001"
 
-	// maxInlineMediaBytes caps how large an archived image may be before the
-	// viewer falls back to the metadata card instead of inlining bytes.
 	maxInlineMediaBytes = 25 << 20
 )
 
@@ -109,7 +109,6 @@ func Serve(ctx context.Context, archive *store.Store, cfg Config) error {
 	}
 	status, err := archive.Status(ctx)
 	if err != nil {
-		_ = listener.Close()
 		return fmt.Errorf("read archive media roots: %w", err)
 	}
 	host := listener.Addr().String()
@@ -279,7 +278,7 @@ func (h *handler) serveStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) serveChats(w http.ResponseWriter, r *http.Request) {
-	limit, ok := parseLimit(w, r, 100)
+	limit, ok := parseLimit(w, r)
 	if !ok {
 		return
 	}
@@ -304,7 +303,7 @@ func (h *handler) serveChats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) serveMessages(w http.ResponseWriter, r *http.Request) {
-	limit, ok := parseLimit(w, r, 100)
+	limit, ok := parseLimit(w, r)
 	if !ok {
 		return
 	}
@@ -322,9 +321,7 @@ func (h *handler) serveMessages(w http.ResponseWriter, r *http.Request) {
 		writeArchiveError(w)
 		return
 	}
-	for left, right := 0, len(messages)-1; left < right; left, right = left+1, right-1 {
-		messages[left], messages[right] = messages[right], messages[left]
-	}
+	slices.Reverse(messages)
 	writeJSON(w, messagesForWeb(messages))
 }
 
@@ -334,15 +331,14 @@ func (h *handler) serveSearch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "search query required", http.StatusBadRequest)
 		return
 	}
-	limit, ok := parseLimit(w, r, 100)
+	limit, ok := parseLimit(w, r)
 	if !ok {
 		return
 	}
 	messages, err := h.store.Search(r.Context(), store.MessageFilter{
 		Query: query,
 		Limit: limit,
-		// Private-use markers cannot collide with real message text, so the
-		// client can turn them into highlight nodes without guessing.
+		// Match the private-use highlight markers in app.js.
 		SnippetStart: snippetStartMarker,
 		SnippetEnd:   snippetEndMarker,
 	})
@@ -377,10 +373,6 @@ func messagesForWeb(messages []store.Message) []messageResponse {
 	return out
 }
 
-// serveMedia streams archived image bytes for one message so the viewer can
-// render photos, stickers, and GIFs inline. It reads local files referenced by
-// configured archive or source roots, serves only content that sniffs as an
-// image, and never reveals the underlying path.
 func (h *handler) serveMedia(w http.ResponseWriter, r *http.Request) {
 	raw := strings.TrimSpace(r.URL.Query().Get("pk"))
 	sourcePK, err := strconv.ParseInt(raw, 10, 64)
@@ -422,9 +414,7 @@ func (h *handler) serveMedia(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "media too large for inline preview", http.StatusRequestEntityTooLarge)
 		return
 	}
-	// WhatsApp keeps stubs for media it has not downloaded; reading one blocks
-	// until macOS materializes it, which can wedge the request indefinitely.
-	if !fileMaterialized(info) {
+	if !mediafile.Materialized(info) {
 		http.Error(w, "media not downloaded locally", http.StatusNotFound)
 		return
 	}
@@ -458,28 +448,18 @@ func containedMediaPath(path string, roots []allowedMediaRoot) (*os.Root, string
 		return nil, "", false
 	}
 	for _, root := range roots {
-		if !pathWithinRoot(root.lexicalPath, candidate) && !pathWithinRoot(root.path, candidate) {
+		if !mediafile.Within(root.lexicalPath, candidate) && !mediafile.Within(root.path, candidate) {
 			continue
 		}
 		resolved, err := filepath.EvalSymlinks(candidate)
 		if err != nil {
 			return nil, "", false
 		}
-		if relative, ok := relativeToRoot(root.path, resolved); ok {
+		if relative, ok := mediafile.Relative(root.path, resolved); ok {
 			return root.root, relative, true
 		}
 	}
 	return nil, "", false
-}
-
-func pathWithinRoot(root, candidate string) bool {
-	_, ok := relativeToRoot(root, candidate)
-	return ok
-}
-
-func relativeToRoot(root, candidate string) (string, bool) {
-	relative, err := filepath.Rel(root, candidate)
-	return relative, err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(os.PathSeparator)) && !filepath.IsAbs(relative)
 }
 
 func inlineImageMessage(message store.Message) bool {
@@ -519,10 +499,10 @@ func parseBefore(w http.ResponseWriter, r *http.Request) (*time.Time, int64, boo
 	return &before, beforePK, true
 }
 
-func parseLimit(w http.ResponseWriter, r *http.Request, fallback int) (int, bool) {
+func parseLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
 	raw := strings.TrimSpace(r.URL.Query().Get("limit"))
 	if raw == "" {
-		return fallback, true
+		return 100, true
 	}
 	limit, err := strconv.Atoi(raw)
 	if err != nil || limit < 1 || limit > 500 {

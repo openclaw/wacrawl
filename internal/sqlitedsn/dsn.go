@@ -17,6 +17,11 @@ func P(key, value string) Param {
 	return Param{Key: key, Value: value}
 }
 
+func ReadOnly(path string) (string, error) {
+	return File(path, P("mode", "ro"), P("_pragma", "query_only(1)"),
+		P("_pragma", "busy_timeout(5000)"), P("_pragma", "temp_store(MEMORY)"))
+}
+
 func File(path string, params ...Param) (string, error) {
 	u := url.URL{Scheme: "file"}
 	if path == ":memory:" {

@@ -1,13 +1,11 @@
 (() => {
   "use strict";
 
-  // ---------- Token bootstrap ----------
 
-  const hashToken = window.location.hash.startsWith("#") ? window.location.hash.slice(1) : "";
-  if (hashToken) {
+  const token = window.location.hash.slice(1);
+  if (token) {
     window.history.replaceState(null, "", window.location.pathname);
   }
-  const token = hashToken;
 
   const locked = document.querySelector("#locked");
   const app = document.querySelector("#app");
@@ -57,12 +55,10 @@
     seenMessageIds: new Set(),
     selectedChat: null,
     searching: false,
-    status: null,
     theme: "auto",
     viewRequest: 0,
   };
 
-  // ---------- Icons (inline SVG, no external assets) ----------
 
   const ICONS = {
     audio: "M12 14a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v5a3 3 0 0 0 3 3Zm5.6-3a.9.9 0 0 0-1.8.2 3.8 3.8 0 0 1-7.6 0A.9.9 0 0 0 6.4 11a5.6 5.6 0 0 0 4.7 5.3V19H9a.9.9 0 1 0 0 1.8h6a.9.9 0 1 0 0-1.8h-2.1v-2.7A5.6 5.6 0 0 0 17.6 11Z",
@@ -89,11 +85,10 @@
     video: "M17 10.5V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4.5l4 4v-11l-4 4Z",
   };
 
-  function icon(name, className) {
+  function icon(name) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("aria-hidden", "true");
-    if (className) svg.setAttribute("class", className);
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", ICONS[name] || ICONS.empty);
     svg.append(path);
@@ -151,7 +146,6 @@
     return tail;
   }
 
-  // ---------- Theme ----------
 
   const root = document.documentElement;
   const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -176,7 +170,6 @@
   });
   applyTheme();
 
-  // ---------- Static chrome icons ----------
 
   elements.statsToggle.append(icon("chart"));
   elements.refresh.append(icon("refresh"));
@@ -184,7 +177,6 @@
   document.querySelector(".search-icon").append(icon("search"));
   document.querySelectorAll(".foot-icon").forEach((node) => node.append(icon("lock")));
 
-  // ---------- API ----------
 
   async function api(path) {
     const response = await window.fetch(path, {
@@ -201,7 +193,6 @@
     return response.json();
   }
 
-  // ---------- Formatting helpers ----------
 
   const numberFormat = new Intl.NumberFormat();
 
@@ -299,7 +290,6 @@
     return message.sender_name || prettyJid(message.sender_jid) || "Unknown";
   }
 
-  // ---------- Avatars ----------
 
   function initialsOf(name) {
     const words = (name || "").trim().split(/\s+/).filter(Boolean);
@@ -330,7 +320,6 @@
     return span;
   }
 
-  // ---------- Rich text (WhatsApp formatting + light markdown) ----------
   // Everything is built with createElement/textContent — message content is
   // never parsed as HTML.
 
@@ -343,13 +332,13 @@
   }
 
   const INLINE_RULES = [
-    { name: "code", re: /(^|[\s\S]?)```([^`\n]+)```/, group: 2, tag: "code", literal: true },
-    { name: "code", re: /(^|[^`])`([^`\n]+)`(?!`)/, group: 2, tag: "code", literal: true },
-    { name: "bold", re: /(^|[\s\S]?)\*\*([^\s*](?:[^*\n]*[^\s*])?)\*\*/, group: 2, tag: "strong" },
-    { name: "bold", re: inlinePattern("*", "\\*"), group: 2, tag: "strong" },
-    { name: "italic", re: inlinePattern("_", "_"), group: 2, tag: "em" },
-    { name: "strike", re: /(^|[\s\S]?)~~([^\s~](?:[^~\n]*[^\s~])?)~~/, group: 2, tag: "s" },
-    { name: "strike", re: inlinePattern("~", "~"), group: 2, tag: "s" },
+    { re: /(^|[\s\S]?)```([^`\n]+)```/, tag: "code", literal: true },
+    { re: /(^|[^`])`([^`\n]+)`(?!`)/, tag: "code", literal: true },
+    { re: /(^|[\s\S]?)\*\*([^\s*](?:[^*\n]*[^\s*])?)\*\*/, tag: "strong" },
+    { re: inlinePattern("*", "\\*"), tag: "strong" },
+    { re: inlinePattern("_", "_"), tag: "em" },
+    { re: /(^|[\s\S]?)~~([^\s~](?:[^~\n]*[^\s~])?)~~/, tag: "s" },
+    { re: inlinePattern("~", "~"), tag: "s" },
   ];
 
   const URL_RE = /https?:\/\/[^\s<>"'`]+/;
@@ -361,16 +350,14 @@
       for (const rule of INLINE_RULES) {
         const match = rule.re.exec(rest);
         if (!match) continue;
-        const prefix = match[1] || "";
-        const index = match.index + prefix.length;
+        const index = match.index + match[1].length;
         if (!best || index < best.index) {
-          best = { rule, match, index, prefix };
+          best = { rule, match, index };
         }
       }
       const urlMatch = URL_RE.exec(rest);
       if (urlMatch) {
-        let url = urlMatch[0];
-        const trimmed = url.replace(/[.,;:!?)\]}'"…]+$/, "");
+        const trimmed = urlMatch[0].replace(/[.,;:!?)\]}'"…]+$/, "");
         if (!best || urlMatch.index < best.index) {
           if (urlMatch.index > 0) target.append(document.createTextNode(rest.slice(0, urlMatch.index)));
           const anchor = document.createElement("a");
@@ -387,14 +374,14 @@
         target.append(document.createTextNode(rest));
         return;
       }
-      const { rule, match, prefix } = best;
-      const before = rest.slice(0, match.index) + prefix;
+      const { rule, match, index } = best;
+      const before = rest.slice(0, index);
       if (before) target.append(document.createTextNode(before));
       const node = document.createElement(rule.tag);
       if (rule.literal) {
-        node.textContent = match[rule.group];
+        node.textContent = match[2];
       } else {
-        appendInline(node, match[rule.group]);
+        appendInline(node, match[2]);
       }
       target.append(node);
       rest = rest.slice(match.index + match[0].length);
@@ -516,7 +503,6 @@
     return glyphs.length > 0 && glyphs.length <= 4;
   }
 
-  // ---------- Toast ----------
 
   function showToast(message) {
     elements.toast.textContent = message;
@@ -527,10 +513,8 @@
     }, 4800);
   }
 
-  // ---------- Status ----------
 
   function renderStatus(status) {
-    state.status = status;
     const values = [status.messages, status.chats, status.contacts, status.groups, status.media_messages, status.unread_messages];
     elements.statsGrid.querySelectorAll("dd").forEach((node, i) => {
       node.textContent = formatCount(values[i]);
@@ -545,7 +529,6 @@
       : "";
   }
 
-  // ---------- Chat list ----------
 
   function visibleChats() {
     // While a message search is showing, the text belongs to that search, so
@@ -646,7 +629,6 @@
     elements.chatList.scrollTop = previousScroll;
   }
 
-  // ---------- Message rendering ----------
 
   function mediaKind(message) {
     const hint = `${message.media_type || ""} ${message.message_type || ""}`.toLowerCase();
@@ -670,7 +652,6 @@
     video: "Video",
   };
 
-  // ---------- Inline images ----------
   // Photos, stickers, and GIFs are fetched with the bearer token, turned into
   // object URLs, and rendered inline. Blobs are cached per view so paging
   // older messages does not refetch, and revoked when the view changes.
@@ -974,7 +955,6 @@
     }
   }
 
-  // ---------- Views ----------
 
   function showChatView() {
     elements.chatIntro.hidden = true;
@@ -1106,7 +1086,7 @@
     return state.chats.find((chat) => chat.jid === jid) || { jid, name: fallbackName || "", kind: jid.endsWith("@g.us") ? "group" : "dm" };
   }
 
-  function renderSearchResults(query, messages) {
+  function renderSearchResults(messages) {
     elements.messageList.replaceChildren();
     const note = document.createElement("div");
     note.className = "results-note";
@@ -1169,16 +1149,15 @@
       const messages = await api(`/api/search?q=${encodeURIComponent(query)}&limit=${FETCH_LIMIT}`);
       if (request !== state.viewRequest) return;
       setSearchHeader(query, messages.length);
-      renderSearchResults(query, messages);
+      renderSearchResults(messages);
     } catch (error) {
       if (request !== state.viewRequest) return;
       showToast(error.message);
       setSearchHeader(query, 0);
-      renderSearchResults(query, []);
+      renderSearchResults([]);
     }
   }
 
-  // ---------- Load / refresh ----------
 
   async function load() {
     const request = ++state.viewRequest;
@@ -1205,7 +1184,6 @@
     }
   }
 
-  // ---------- Events ----------
 
   elements.searchForm.addEventListener("submit", (event) => {
     event.preventDefault();

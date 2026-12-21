@@ -10,8 +10,6 @@ import (
 	"github.com/openclaw/wacrawl/internal/store"
 )
 
-const defaultSnapshotLimit = ckbackup.DefaultHistoryLimit
-
 type Snapshot struct {
 	Ref      string    `json:"ref"`
 	Tags     []string  `json:"tags,omitempty"`
@@ -27,7 +25,7 @@ func Snapshots(ctx context.Context, opts Options) ([]Snapshot, string, error) {
 	}
 	limit := opts.Limit
 	if limit == 0 {
-		limit = defaultSnapshotLimit
+		limit = ckbackup.DefaultHistoryLimit
 	}
 	if limit < 1 {
 		return nil, "", fmt.Errorf("snapshot limit must be greater than zero")
@@ -58,12 +56,4 @@ func readSnapshotAtRef(ctx context.Context, cfg Config, manifest Manifest, commi
 		return store.SnapshotData{}, err
 	}
 	return decodeSnapshot(shards)
-}
-
-func validateSnapshotTag(ctx context.Context, repo, requested string) error {
-	return mirror.ValidateTag(ctx, mirror.Options{RepoPath: repo, Branch: "main"}, requested)
-}
-
-func tagSnapshot(ctx context.Context, cfg Config, requested string) (string, error) {
-	return mirror.CreateImmutableTag(ctx, mirrorOptions(cfg), requested)
 }

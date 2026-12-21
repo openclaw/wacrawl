@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"io"
 	"strings"
 	"unicode"
 
@@ -16,8 +15,7 @@ func (a *app) runContacts(ctx context.Context, args []string) error {
 	if len(args) == 0 || args[0] != "export" {
 		return usageErr(errors.New("contacts supports export only"))
 	}
-	fs := flag.NewFlagSet("contacts export", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := commandFlags("contacts export")
 	if err := fs.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			printCommandUsage(a.stdout, "contacts", "export")
@@ -75,47 +73,25 @@ func contactDisplayName(contact store.Contact) string {
 
 func cleanContactName(name string, contact store.Contact) string {
 	name = strings.TrimSpace(name)
-	switch {
-	case name == "":
+	if name == "" || strings.HasPrefix(name, "@") || looksLikePhone(name) {
 		return ""
-	case sameContactText(name, contact.Phone):
-		return ""
-	case sameContactText(name, contact.JID):
-		return ""
-	case sameContactText(name, contact.Username):
-		return ""
-	case sameContactText(name, contact.LID):
-		return ""
-	case strings.HasPrefix(name, "@"):
-		return ""
-	case looksLikePhone(name):
-		return ""
-	default:
-		return name
 	}
-}
-
-func sameContactText(a, b string) bool {
-	a = strings.TrimSpace(a)
-	b = strings.TrimSpace(b)
-	return a != "" && b != "" && strings.EqualFold(a, b)
+	for _, id := range []string{contact.Phone, contact.JID, contact.Username, contact.LID} {
+		if strings.EqualFold(name, strings.TrimSpace(id)) {
+			return ""
+		}
+	}
+	return name
 }
 
 func looksLikePhone(value string) bool {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return false
-	}
 	digits := 0
-	other := 0
 	for _, r := range value {
-		switch {
-		case unicode.IsDigit(r):
+		if unicode.IsDigit(r) {
 			digits++
-		case strings.ContainsRune(" +()-.", r):
-		default:
-			other++
+		} else if !strings.ContainsRune(" +()-.", r) {
+			return false
 		}
 	}
-	return digits >= 5 && other == 0
+	return digits >= 5
 }

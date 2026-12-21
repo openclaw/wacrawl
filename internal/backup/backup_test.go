@@ -15,6 +15,7 @@ import (
 
 	"filippo.io/age"
 	ckbackup "github.com/openclaw/crawlkit/backup"
+	"github.com/openclaw/crawlkit/mirror"
 	"github.com/openclaw/wacrawl/internal/store"
 	"github.com/openclaw/wacrawl/internal/testutil"
 )
@@ -166,7 +167,7 @@ func TestEncryptedBackupPushPull(t *testing.T) {
 	}
 
 	secondIdentity := filepath.Join(t.TempDir(), "second-age.key")
-	secondRecipient, err := EnsureIdentity(secondIdentity)
+	secondRecipient, err := ckbackup.EnsureIdentity(secondIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -488,7 +489,7 @@ func TestEmptyBackupPreservesCountsAndIsIdempotent(t *testing.T) {
 	}
 	runGit(t, repo, "init")
 	identity := filepath.Join(t.TempDir(), "age.key")
-	recipient, err := EnsureIdentity(identity)
+	recipient, err := ckbackup.EnsureIdentity(identity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -514,6 +515,10 @@ func TestEmptyBackupPreservesCountsAndIsIdempotent(t *testing.T) {
 	if second.Changed {
 		t.Fatal("identical empty backup should not commit")
 	}
+}
+
+func resolveCommit(ctx context.Context, repo, ref string) (string, error) {
+	return mirror.ResolveCommit(ctx, mirrorOptions(Config{Repo: repo}), ref)
 }
 
 func TestSnapshotHistoryValidation(t *testing.T) {
@@ -548,20 +553,20 @@ func TestSnapshotHistoryValidation(t *testing.T) {
 	if _, _, err := Snapshots(ctx, Options{ConfigPath: configPath, Limit: -1}); err == nil {
 		t.Fatal("negative snapshot limit should fail")
 	}
-	if err := validateSnapshotTag(ctx, repo, "not a tag"); err == nil {
+	if err := mirror.ValidateTag(ctx, mirrorOptions(Config{Repo: repo}), "not a tag"); err == nil {
 		t.Fatal("invalid snapshot tag should fail")
 	}
-	if tag, err := tagSnapshot(ctx, Config{Repo: repo}, ""); err != nil || tag != "" {
+	if tag, err := mirror.CreateImmutableTag(ctx, mirrorOptions(Config{Repo: repo}), ""); err != nil || tag != "" {
 		t.Fatalf("empty snapshot tag = %q, %v", tag, err)
 	}
 	if _, err := resolveCommit(ctx, repo, ""); err == nil {
 		t.Fatal("empty backup ref should fail")
 	}
-	if _, err := decodeManifest([]byte("{")); err == nil {
-		t.Fatal("invalid manifest JSON should fail")
+	if err := os.WriteFile(filepath.Join(repo, "manifest.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if got := shortRef("short"); got != "short" {
-		t.Fatalf("short ref = %q", got)
+	if _, _, err := Status(ctx, Options{ConfigPath: configPath}); err == nil {
+		t.Fatal("invalid manifest JSON should fail")
 	}
 }
 
@@ -689,76 +694,72 @@ func TestAtomicConfigWriteReportsFilesystemErrors(t *testing.T) {
 
 func TestCryptoHelpers(t *testing.T) {
 	identity := filepath.Join(t.TempDir(), "age.key")
-	recipient, err := EnsureIdentity(identity)
+	recipient, err := ckbackup.EnsureIdentity(identity)
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := EnsureIdentity(identity)
+	again, err := ckbackup.EnsureIdentity(identity)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if again != recipient {
 		t.Fatalf("recipient changed: %q != %q", again, recipient)
 	}
-	fromIdentity, err := RecipientFromIdentity(identity)
+	fromIdentity, err := ckbackup.RecipientFromIdentity(identity)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if fromIdentity != recipient {
 		t.Fatalf("recipient mismatch: %q != %q", fromIdentity, recipient)
 	}
-	encrypted, hash, err := encryptShard([]byte("private text\n"), []string{recipient})
+	encrypted, hash, err := ckbackup.EncryptShard([]byte("private text\n"), []string{recipient})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hash != sha256Hex([]byte("private text\n")) || strings.Contains(string(encrypted), "private text") {
+	if hash != ckbackup.SHA256Hex([]byte("private text\n")) || strings.Contains(string(encrypted), "private text") {
 		t.Fatal("encrypted shard mismatch")
 	}
-	tmp := filepath.Join(t.TempDir(), "shard.age")
-	if err := os.WriteFile(tmp, encrypted, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	plain, err := decryptShard(encrypted, identity)
+	plain, err := ckbackup.DecryptShard(encrypted, identity)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(plain) != "private text\n" {
 		t.Fatalf("decrypt mismatch: %q", plain)
 	}
-	if _, _, err := encryptShard([]byte("x"), []string{"bad"}); err == nil {
+	if _, _, err := ckbackup.EncryptShard([]byte("x"), []string{"bad"}); err == nil {
 		t.Fatal("expected bad recipient error")
 	}
-	if _, _, err := encryptShard([]byte("x"), nil); err == nil {
+	if _, _, err := ckbackup.EncryptShard([]byte("x"), nil); err == nil {
 		t.Fatal("expected missing recipient encrypt error")
 	}
 	emptyIdentity := filepath.Join(t.TempDir(), "empty.key")
 	if err := os.WriteFile(emptyIdentity, []byte("# comment\n\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RecipientFromIdentity(emptyIdentity); err == nil {
+	if _, err := ckbackup.RecipientFromIdentity(emptyIdentity); err == nil {
 		t.Fatal("expected empty identity error")
 	}
 	badIdentity := filepath.Join(t.TempDir(), "bad.key")
 	if err := os.WriteFile(badIdentity, []byte("bad\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := EnsureIdentity(badIdentity); err == nil {
+	if _, err := ckbackup.EnsureIdentity(badIdentity); err == nil {
 		t.Fatal("expected bad existing identity error")
 	}
-	if _, err := RecipientFromIdentity(filepath.Join(t.TempDir(), "missing.key")); err == nil {
+	if _, err := ckbackup.RecipientFromIdentity(filepath.Join(t.TempDir(), "missing.key")); err == nil {
 		t.Fatal("expected missing identity error")
 	}
-	if _, err := RecipientFromIdentity(badIdentity); err == nil {
+	if _, err := ckbackup.RecipientFromIdentity(badIdentity); err == nil {
 		t.Fatal("expected bad identity parse error")
 	}
-	if _, err := decryptShard([]byte("not age"), identity); err == nil {
+	if _, err := ckbackup.DecryptShard([]byte("not age"), identity); err == nil {
 		t.Fatal("expected bad ciphertext error")
 	}
 	otherIdentity := filepath.Join(t.TempDir(), "other.key")
-	if _, err := EnsureIdentity(otherIdentity); err != nil {
+	if _, err := ckbackup.EnsureIdentity(otherIdentity); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := decryptShard(encrypted, otherIdentity); err == nil {
+	if _, err := ckbackup.DecryptShard(encrypted, otherIdentity); err == nil {
 		t.Fatal("expected wrong identity decrypt error")
 	}
 	//lint:ignore SA1019 Exercise the existing X25519 backup format.
@@ -777,10 +778,10 @@ func TestCryptoHelpers(t *testing.T) {
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := decryptShard(rawAge.Bytes(), identity); err == nil {
+	if _, err := ckbackup.DecryptShard(rawAge.Bytes(), identity); err == nil {
 		t.Fatal("expected non-gzip decrypt error")
 	}
-	if _, err := EnsureIdentity(filepath.Join(t.TempDir(), "missing", "dir")); err != nil {
+	if _, err := ckbackup.EnsureIdentity(filepath.Join(t.TempDir(), "missing", "dir")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -806,7 +807,7 @@ func TestSnapshotErrorAndUtilityPaths(t *testing.T) {
 		t.Fatal("expected shard read error")
 	}
 	identity := filepath.Join(t.TempDir(), "age.key")
-	recipient, err := EnsureIdentity(identity)
+	recipient, err := ckbackup.EnsureIdentity(identity)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -817,7 +818,7 @@ func TestSnapshotErrorAndUtilityPaths(t *testing.T) {
 	if _, err := ckbackup.ResolveShardPath(repo, "manifest.json"); err == nil {
 		t.Fatal("expected invalid shard path error")
 	}
-	encrypted, hash, err := encryptShard([]byte("{}\n"), []string{recipient})
+	encrypted, hash, err := ckbackup.EncryptShard([]byte("{}\n"), []string{recipient})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -838,7 +839,7 @@ func TestSnapshotErrorAndUtilityPaths(t *testing.T) {
 	if _, err := readSnapshot(cfg, badHashManifest); err == nil {
 		t.Fatal("expected hash mismatch")
 	}
-	duplicatePlain, duplicateHash, err := encryptShard([]byte(`{"source_pk":1,"chat_jid":"chat","message_id":"a","timestamp":"2026-04-27T12:00:00Z","raw_type":0}`+"\n"+`{"source_pk":1,"chat_jid":"chat","message_id":"b","timestamp":"2026-04-27T12:00:01Z","raw_type":0}`+"\n"), []string{recipient})
+	duplicatePlain, duplicateHash, err := ckbackup.EncryptShard([]byte(`{"source_pk":1,"chat_jid":"chat","message_id":"a","timestamp":"2026-04-27T12:00:00Z","raw_type":0}`+"\n"+`{"source_pk":1,"chat_jid":"chat","message_id":"b","timestamp":"2026-04-27T12:00:01Z","raw_type":0}`+"\n"), []string{recipient})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -975,7 +976,7 @@ func TestTopLevelErrorPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	identity := filepath.Join(t.TempDir(), "age.key")
-	recipient, err := EnsureIdentity(identity)
+	recipient, err := ckbackup.EnsureIdentity(identity)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -39,7 +39,7 @@ func readSourceIdentity(ctx context.Context, chatDBPath string) (string, error) 
 	return fmt.Sprintf("wa-store:%x", fingerprint), nil
 }
 
-func readAccountIdentity(ctx context.Context, axolotlDBPath, chatDBPath string) (string, []string, error) {
+func readAccountIdentity(ctx context.Context, axolotlDBPath string, messageIDs map[string]struct{}) (string, []string, error) {
 	var metadataIDs map[string]struct{}
 	legacyIDs := make(map[string]struct{})
 	if _, err := os.Stat(axolotlDBPath); err == nil {
@@ -72,10 +72,6 @@ func readAccountIdentity(ctx context.Context, axolotlDBPath, chatDBPath string) 
 		return "", nil, err
 	}
 
-	messageIDs, err := incomingMessageAccountIDs(ctx, chatDBPath)
-	if err != nil {
-		return "", nil, err
-	}
 	metadataIdentity, err := accountFingerprint(metadataIDs)
 	if err != nil {
 		return "", nil, err
@@ -151,7 +147,7 @@ where coalesce(ZISFROMME,0)=0
 	return ids, nil
 }
 
-func accountIDs(ctx context.Context, db *sql.DB, table string, columns ...string) (map[string]struct{}, error) {
+func accountIDs(ctx context.Context, db *sql.DB, table, column string) (map[string]struct{}, error) {
 	ids := make(map[string]struct{})
 	var tables int
 	if err := db.QueryRowContext(ctx, `select count(*) from sqlite_master where type='table' and name=?`, table).Scan(&tables); err != nil {
@@ -160,18 +156,16 @@ func accountIDs(ctx context.Context, db *sql.DB, table string, columns ...string
 	if tables == 0 {
 		return ids, nil
 	}
-	for _, column := range columns {
-		var present int
-		if err := db.QueryRowContext(ctx, `select count(*) from pragma_table_info(?) where name=?`, table, column).Scan(&present); err != nil {
-			return nil, err
-		}
-		if present == 0 {
-			continue
-		}
-		query := fmt.Sprintf("select coalesce(%s,'') from %s", column, table) //nolint:gosec // names come from fixed internal lists.
-		if err := collectAccountIDs(ctx, db, query, ids); err != nil {
-			return nil, err
-		}
+	var present int
+	if err := db.QueryRowContext(ctx, `select count(*) from pragma_table_info(?) where name=?`, table, column).Scan(&present); err != nil {
+		return nil, err
+	}
+	if present == 0 {
+		return ids, nil
+	}
+	query := fmt.Sprintf("select coalesce(%s,'') from %s", column, table) //nolint:gosec // names come from fixed internal lists.
+	if err := collectAccountIDs(ctx, db, query, ids); err != nil {
+		return nil, err
 	}
 	return ids, nil
 }
@@ -202,9 +196,5 @@ func accountFingerprint(ids map[string]struct{}) (string, error) {
 	if len(ids) != 1 {
 		return "", errors.New("source contains multiple WhatsApp account identities and cannot be imported safely")
 	}
-	var id string
-	for id = range ids {
-	}
-	fingerprint := sha256.Sum256([]byte("account-jid\x00" + id))
-	return fmt.Sprintf("wa-account:%x", fingerprint), nil
+	return accountFingerprints(ids)[0], nil
 }

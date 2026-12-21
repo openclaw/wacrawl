@@ -37,20 +37,25 @@ func Extract(ctx context.Context, snap Snapshot) (Data, error) {
 	if err != nil {
 		return Data{}, err
 	}
-	data, err := readChats(ctx, filepath.Join(snap.Root, chatDBName), snap.SourcePath, names)
-	if err != nil {
-		return Data{}, err
-	}
-	sourceStoreIdentity, err := readSourceIdentity(ctx, filepath.Join(snap.Root, chatDBName))
-	if err != nil {
-		return Data{}, err
-	}
 	chatDBPath := filepath.Join(snap.Root, chatDBName)
-	accountIdentity, legacyAccountIDs, err := readAccountIdentity(ctx, filepath.Join(snap.Root, axolotlDBName), chatDBPath)
+	data, err := readChats(ctx, chatDBPath, snap.SourcePath, names)
 	if err != nil {
 		return Data{}, err
 	}
-	accountIdentityBefore, legacyAccountIDsBefore, err := readAccountIdentity(ctx, filepath.Join(snap.Root, axolotlBeforeDBName), chatDBPath)
+	sourceStoreIdentity, err := readSourceIdentity(ctx, chatDBPath)
+	if err != nil {
+		return Data{}, err
+	}
+	// Both account snapshots bracket the same immutable ChatStorage copy.
+	messageIDs, err := incomingMessageAccountIDs(ctx, chatDBPath)
+	if err != nil {
+		return Data{}, err
+	}
+	accountIdentity, legacyAccountIDs, err := readAccountIdentity(ctx, filepath.Join(snap.Root, axolotlDBName), messageIDs)
+	if err != nil {
+		return Data{}, err
+	}
+	accountIdentityBefore, legacyAccountIDsBefore, err := readAccountIdentity(ctx, filepath.Join(snap.Root, axolotlBeforeDBName), messageIDs)
 	if err != nil {
 		return Data{}, err
 	}

@@ -43,8 +43,7 @@ type app struct {
 }
 
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	global := flag.NewFlagSet("wacrawl", flag.ContinueOnError)
-	global.SetOutput(io.Discard)
+	global := commandFlags("wacrawl")
 	jsonOut := global.Bool("json", false, "")
 	dbPath := global.String("db", defaultDBPath(), "")
 	source := global.String("source", "", "")
@@ -91,12 +90,10 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return a.runImport(ctx, rest[0], rest[1:])
 	case "status":
 		return a.runStatus(ctx, rest[1:])
-	case "chats":
-		return a.runChats(ctx, rest[1:])
+	case "chats", "unread":
+		return a.runChats(ctx, rest[0], rest[1:])
 	case "contacts":
 		return a.runContacts(ctx, rest[1:])
-	case "unread":
-		return a.runUnread(ctx, rest[1:])
 	case "messages":
 		return a.runMessages(ctx, rest[1:])
 	case "search":
@@ -110,6 +107,27 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	default:
 		return usageErr(fmt.Errorf("unknown command %q", rest[0]))
 	}
+}
+
+func commandFlags(name string) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	return fs
+}
+
+// Help is a successful early exit. Callers must stop before opening the archive.
+func (a *app) parseFlags(fs *flag.FlagSet, args []string) (bool, error) {
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			printCommandUsage(a.stdout, fs.Name())
+			return false, nil
+		}
+		return false, usageErr(err)
+	}
+	if fs.NArg() != 0 {
+		return false, usageErr(fmt.Errorf("%s takes flags only", fs.Name()))
+	}
+	return true, nil
 }
 
 func (a *app) withStore(ctx context.Context, fn func(*store.Store) error) error {

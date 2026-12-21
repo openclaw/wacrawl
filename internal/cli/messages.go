@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -13,18 +12,10 @@ import (
 )
 
 func (a *app) runMessages(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("messages", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := commandFlags("messages")
 	filter := bindMessageFlags(fs)
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			printCommandUsage(a.stdout, "messages")
-			return nil
-		}
-		return usageErr(err)
-	}
-	if fs.NArg() != 0 {
-		return usageErr(errors.New("messages takes flags only"))
+	if ok, err := a.parseFlags(fs, args); !ok {
+		return err
 	}
 	resolved, err := filter.resolve()
 	if err != nil {
@@ -40,8 +31,7 @@ func (a *app) runMessages(ctx context.Context, args []string) error {
 }
 
 func (a *app) runSearch(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("search", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+	fs := commandFlags("search")
 	filter := bindMessageFlags(fs)
 	if commandWantsHelp(args) {
 		printCommandUsage(a.stdout, "search")
@@ -83,7 +73,7 @@ func splitSearchArgs(args []string) ([]string, string, error) {
 		}
 		if strings.HasPrefix(arg, "-") {
 			flags = append(flags, arg)
-			if searchFlagNeedsValue(arg) && !strings.Contains(arg, "=") {
+			if searchFlagNeedsValue(arg) {
 				next := i + 1
 				if next >= len(args) {
 					return nil, "", fmt.Errorf("flag needs an argument: %s", arg)
@@ -102,11 +92,7 @@ func splitSearchArgs(args []string) ([]string, string, error) {
 }
 
 func searchFlagNeedsValue(arg string) bool {
-	name := strings.TrimPrefix(arg, "-")
-	name = strings.TrimPrefix(name, "-")
-	if before, _, ok := strings.Cut(name, "="); ok {
-		name = before
-	}
+	name := strings.TrimPrefix(strings.TrimPrefix(arg, "-"), "-")
 	switch name {
 	case "chat", "sender", "limit", "after", "before":
 		return true
@@ -152,13 +138,8 @@ func (f messageFlags) resolve() (store.MessageFilter, error) {
 		HasMedia: *f.hasMedia,
 		Asc:      *f.asc,
 	}
-	if *f.fromMe {
-		v := true
-		out.FromMe = &v
-	}
-	if *f.fromThem {
-		v := false
-		out.FromMe = &v
+	if *f.fromMe || *f.fromThem {
+		out.FromMe = f.fromMe
 	}
 	if strings.TrimSpace(*f.after) != "" {
 		t, err := parseTime(*f.after)
@@ -182,7 +163,7 @@ func parseTime(value string) (time.Time, error) {
 	if value == "" {
 		return time.Time{}, errors.New("empty time")
 	}
-	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02"} {
+	for _, layout := range []string{time.RFC3339Nano, time.DateOnly} {
 		if t, err := time.Parse(layout, value); err == nil {
 			return t.UTC(), nil
 		}

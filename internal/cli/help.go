@@ -62,6 +62,31 @@ func commandWantsHelp(args []string) bool {
 	return false
 }
 
+const messageFlagsHelp = `Flags:
+  --chat JID       Filter by chat JID.
+  --sender JID     Filter by sender JID.
+  --limit N        Maximum messages to print. Default: 50.
+  --after TIME     Only messages after RFC3339 or YYYY-MM-DD.
+  --before TIME    Only messages before RFC3339 or YYYY-MM-DD.
+  --from-me        Only messages sent by me.
+  --from-them      Only messages received from others.
+  --has-media      Only messages with media metadata.
+  --asc            Show oldest messages first.
+
+`
+
+const backupFlagsHelp = `  --config PATH      Backup config path.
+  --repo PATH        Backup Git repository path.
+  --remote URL       Backup Git remote.
+`
+
+const backupIdentityFlagsHelp = backupFlagsHelp + `  --identity PATH    Age identity path.
+`
+
+const backupWriteFlagsHelp = backupIdentityFlagsHelp + `  --recipient AGE    Age recipient. Repeatable.
+  --no-push          Commit locally without pushing.
+`
+
 func printCommandUsage(w io.Writer, topic ...string) bool {
 	name := strings.Join(topic, " ")
 	switch name {
@@ -156,18 +181,7 @@ Examples:
 Usage:
   wacrawl messages [flags]
 
-Flags:
-  --chat JID       Filter by chat JID.
-  --sender JID     Filter by sender JID.
-  --limit N        Maximum messages to print. Default: 50.
-  --after TIME     Only messages after RFC3339 or YYYY-MM-DD.
-  --before TIME    Only messages before RFC3339 or YYYY-MM-DD.
-  --from-me        Only messages sent by me.
-  --from-them      Only messages received from others.
-  --has-media      Only messages with media metadata.
-  --asc            Show oldest messages first.
-
-Examples:
+`+messageFlagsHelp+`Examples:
   wacrawl messages --limit 20
   wacrawl messages --chat 1234567890@s.whatsapp.net --asc
   wacrawl messages --after 2026-01-01 --from-them
@@ -180,18 +194,7 @@ Usage:
   wacrawl search [flags] <query>
   wacrawl search <query> [flags]
 
-Flags:
-  --chat JID       Filter by chat JID.
-  --sender JID     Filter by sender JID.
-  --limit N        Maximum messages to print. Default: 50.
-  --after TIME     Only messages after RFC3339 or YYYY-MM-DD.
-  --before TIME    Only messages before RFC3339 or YYYY-MM-DD.
-  --from-me        Only messages sent by me.
-  --from-them      Only messages received from others.
-  --has-media      Only messages with media metadata.
-  --asc            Show oldest messages first.
-
-Examples:
+`+messageFlagsHelp+`Examples:
   wacrawl search "invoice"
   wacrawl search "flight" --after 2026-01-01 --from-them
   wacrawl --json search --chat 1234567890@s.whatsapp.net "release notes"
@@ -241,13 +244,7 @@ Commands:
   snapshots List restorable Git backup snapshots and tags.
 
 Common flags:
-  --config PATH      Backup config path.
-  --repo PATH        Backup Git repository path.
-  --remote URL       Backup Git remote.
-  --identity PATH    Age identity path.
-  --recipient AGE    Age recipient. Repeatable.
-  --no-push          Commit locally without pushing.
-
+`+backupWriteFlagsHelp+`
 Examples:
   wacrawl backup status
   wacrawl backup snapshots
@@ -265,13 +262,7 @@ Usage:
   wacrawl backup init [flags]
 
 Flags:
-  --config PATH      Backup config path.
-  --repo PATH        Backup Git repository path.
-  --remote URL       Backup Git remote.
-  --identity PATH    Age identity path.
-  --recipient AGE    Age recipient. Repeatable.
-  --no-push          Commit locally without pushing.
-`)
+`+backupWriteFlagsHelp)
 	case "backup push":
 		_, _ = fmt.Fprint(w, `Export encrypted archive shards and copied media.
 
@@ -282,13 +273,7 @@ Usage:
   wacrawl backup push [flags]
 
 Flags:
-  --config PATH      Backup config path.
-  --repo PATH        Backup Git repository path.
-  --remote URL       Backup Git remote.
-  --identity PATH    Age identity path.
-  --recipient AGE    Age recipient. Repeatable.
-  --no-push          Commit locally without pushing.
-  --no-media         Omit copied media files from this backup.
+`+backupWriteFlagsHelp+`  --no-media         Omit copied media files from this backup.
   --tag NAME         Tag the resulting backup commit.
 `)
 	case "backup pull":
@@ -298,11 +283,7 @@ Usage:
   wacrawl backup pull [flags]
 
 Flags:
-  --config PATH      Backup config path.
-  --repo PATH        Backup Git repository path.
-  --remote URL       Backup Git remote.
-  --identity PATH    Age identity path.
-  --no-media         Restore archive rows without copied media files.
+`+backupIdentityFlagsHelp+`  --no-media         Restore archive rows without copied media files.
   --ref REF          Restore a tag, commit, or branch without changing checkout.
 `)
 	case "backup status":
@@ -312,11 +293,7 @@ Usage:
   wacrawl backup status [flags]
 
 Flags:
-  --config PATH      Backup config path.
-  --repo PATH        Backup Git repository path.
-  --remote URL       Backup Git remote.
-  --identity PATH    Age identity path.
-`)
+`+backupIdentityFlagsHelp)
 	case "backup snapshots":
 		_, _ = fmt.Fprint(w, `List restorable encrypted backup snapshots from Git history.
 
@@ -324,10 +301,7 @@ Usage:
   wacrawl backup snapshots [flags]
 
 Flags:
-  --config PATH      Backup config path.
-  --repo PATH        Backup Git repository path.
-  --remote URL       Backup Git remote.
-  --limit N          Maximum snapshots to list. Default: 20.
+`+backupFlagsHelp+`  --limit N          Maximum snapshots to list. Default: 20.
 `)
 	default:
 		return false

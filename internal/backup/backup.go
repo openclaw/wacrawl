@@ -35,7 +35,7 @@ func Init(ctx context.Context, opts Options) (Config, string, error) {
 	if err := validateOwnedFiles(cfg, []string{"README.md", "manifest.json"}); err != nil {
 		return Config{}, "", err
 	}
-	recipient, err := EnsureIdentity(cfg.Identity)
+	recipient, err := ckbackup.EnsureIdentity(cfg.Identity)
 	if err != nil {
 		return Config{}, "", err
 	}
@@ -76,7 +76,7 @@ func Push(ctx context.Context, st *store.Store, opts Options) (Result, error) {
 		return Result{}, err
 	}
 	if len(cfg.Recipients) == 0 {
-		recipient, err := RecipientFromIdentity(cfg.Identity)
+		recipient, err := ckbackup.RecipientFromIdentity(cfg.Identity)
 		if err != nil {
 			return Result{}, err
 		}
@@ -85,7 +85,7 @@ func Push(ctx context.Context, st *store.Store, opts Options) (Result, error) {
 	if err := ensureRepoForWrite(ctx, cfg); err != nil {
 		return Result{}, err
 	}
-	if err := validateSnapshotTag(ctx, cfg.Repo, opts.Tag); err != nil {
+	if err := mirror.ValidateTag(ctx, mirror.Options{RepoPath: cfg.Repo, Branch: "main"}, opts.Tag); err != nil {
 		return Result{}, err
 	}
 	if err := validateOwnedFiles(cfg, []string{"manifest.json"}); err != nil {
@@ -134,7 +134,7 @@ func Push(ctx context.Context, st *store.Store, opts Options) (Result, error) {
 			return Result{}, err
 		}
 	}
-	tag, err := tagSnapshot(ctx, cfg, opts.Tag)
+	tag, err := mirror.CreateImmutableTag(ctx, mirrorOptions(cfg), opts.Tag)
 	if err != nil {
 		return Result{}, err
 	}
@@ -193,8 +193,6 @@ func Pull(ctx context.Context, st *store.Store, opts Options) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
-	}
-	if stageRoot != "" {
 		if err := localizeMediaPaths(data.Messages, root); err != nil {
 			return Result{}, err
 		}
