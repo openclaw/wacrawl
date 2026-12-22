@@ -11,94 +11,35 @@ import (
 	"github.com/openclaw/wacrawl/internal/store"
 )
 
-func (a *app) runMessages(ctx context.Context, args []string) error {
-	fs := commandFlags("messages")
-	filter := bindMessageFlags(fs)
-	if ok, err := a.parseFlags(fs, args); !ok {
-		return err
-	}
-	resolved, err := filter.resolve()
-	if err != nil {
-		return usageErr(err)
-	}
-	return a.withArchiveStore(ctx, func(st *store.Store) error {
-		msgs, err := st.Messages(ctx, resolved)
-		if err != nil {
-			return err
+func (a *app) addMessageCommands(ctx context.Context, root *command) {
+	for _, name := range []string{"messages", "search"} {
+		var filter messageFlags
+		var query string
+		cmd := root.add(name, func() error { return a.runMessages(ctx, filter, query) })
+		filter = bindMessageFlags(cmd.FlagSet)
+		if name == "search" {
+			cmd.query = &query
 		}
-		return a.print(msgs)
-	})
+	}
 }
 
-func (a *app) runSearch(ctx context.Context, args []string) error {
-	fs := commandFlags("search")
-	filter := bindMessageFlags(fs)
-	if commandWantsHelp(args) {
-		printCommandUsage(a.stdout, "search")
-		return nil
-	}
-	flagArgs, query, err := splitSearchArgs(args)
-	if err != nil {
-		return usageErr(err)
-	}
-	if err := fs.Parse(flagArgs); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			printCommandUsage(a.stdout, "search")
-			return nil
-		}
-		return usageErr(err)
-	}
+func (a *app) runMessages(ctx context.Context, filter messageFlags, query string) error {
 	resolved, err := filter.resolve()
 	if err != nil {
 		return usageErr(err)
 	}
 	resolved.Query = query
 	return a.withArchiveStore(ctx, func(st *store.Store) error {
-		msgs, err := st.Search(ctx, resolved)
+		list := st.Messages
+		if query != "" {
+			list = st.Search
+		}
+		msgs, err := list(ctx, resolved)
 		if err != nil {
 			return err
 		}
 		return a.print(msgs)
 	})
-}
-
-func splitSearchArgs(args []string) ([]string, string, error) {
-	var flags []string
-	var positionals []string
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			positionals = append(positionals, args[i+1:]...)
-			break
-		}
-		if strings.HasPrefix(arg, "-") {
-			flags = append(flags, arg)
-			if searchFlagNeedsValue(arg) {
-				next := i + 1
-				if next >= len(args) {
-					return nil, "", fmt.Errorf("flag needs an argument: %s", arg)
-				}
-				flags = append(flags, args[next]) // #nosec G602 -- next is checked against len(args) above.
-				i = next
-			}
-			continue
-		}
-		positionals = append(positionals, arg)
-	}
-	if len(positionals) != 1 {
-		return nil, "", errors.New("search requires exactly one query")
-	}
-	return flags, positionals[0], nil
-}
-
-func searchFlagNeedsValue(arg string) bool {
-	name := strings.TrimPrefix(strings.TrimPrefix(arg, "-"), "-")
-	switch name {
-	case "chat", "sender", "limit", "after", "before":
-		return true
-	default:
-		return false
-	}
 }
 
 type messageFlags struct {
@@ -141,14 +82,14 @@ func (f messageFlags) resolve() (store.MessageFilter, error) {
 	if *f.fromMe || *f.fromThem {
 		out.FromMe = f.fromMe
 	}
-	if strings.TrimSpace(*f.after) != "" {
+	if *f.after != "" {
 		t, err := parseTime(*f.after)
 		if err != nil {
 			return store.MessageFilter{}, err
 		}
 		out.After = &t
 	}
-	if strings.TrimSpace(*f.before) != "" {
+	if *f.before != "" {
 		t, err := parseTime(*f.before)
 		if err != nil {
 			return store.MessageFilter{}, err
@@ -160,9 +101,6 @@ func (f messageFlags) resolve() (store.MessageFilter, error) {
 
 func parseTime(value string) (time.Time, error) {
 	value = strings.TrimSpace(value)
-	if value == "" {
-		return time.Time{}, errors.New("empty time")
-	}
 	for _, layout := range []string{time.RFC3339Nano, time.DateOnly} {
 		if t, err := time.Parse(layout, value); err == nil {
 			return t.UTC(), nil

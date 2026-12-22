@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"strings"
 )
 
 func printUsage(w io.Writer) {
@@ -12,6 +11,11 @@ func printUsage(w io.Writer) {
 Usage:
   wacrawl [--db PATH] [--source PATH] [--json] [--sync auto|always|never] <command> [args]
   wacrawl --version
+  wacrawl help [command [subcommand]]
+
+Omit the whole option to use its default. Values cannot be blank.
+Use --name=value for a value starting with a dash and -- before literal
+query arguments. -h or --help before -- shows help without running the command.
 
 Commands:
   metadata    Print crawlkit control metadata.
@@ -53,9 +57,26 @@ Examples:
 `)
 }
 
+func (c *command) helpTopic(topics []string) (*command, bool, error) {
+	for _, topic := range topics {
+		child := c.children[topic]
+		if child == nil {
+			if c.Name() == "" {
+				return nil, false, fmt.Errorf("unknown help topic %q", topic)
+			}
+			return nil, false, fmt.Errorf("unknown %s help topic %q", c.Name(), topic)
+		}
+		c = child
+	}
+	return c, true, nil
+}
+
 func commandWantsHelp(args []string) bool {
 	for _, arg := range args {
-		if arg == "-h" || arg == "--help" {
+		if arg == "--" {
+			break
+		}
+		if arg == "-h" || arg == "--help" || arg == "-help" || arg == "--h" {
 			return true
 		}
 	}
@@ -87,9 +108,16 @@ const backupWriteFlagsHelp = backupIdentityFlagsHelp + `  --recipient AGE    Age
   --no-push          Commit locally without pushing.
 `
 
-func printCommandUsage(w io.Writer, topic ...string) bool {
-	name := strings.Join(topic, " ")
+func printCommandUsage(w io.Writer, name string) bool {
 	switch name {
+	case "":
+		printUsage(w)
+	case "metadata":
+		_, _ = fmt.Fprint(w, `Print CrawlKit control metadata for automation.
+
+Usage:
+  wacrawl metadata
+`)
 	case "doctor":
 		_, _ = fmt.Fprint(w, `Inspect the WhatsApp Desktop source and archive paths.
 

@@ -4,67 +4,50 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/openclaw/wacrawl/internal/backup"
 	"github.com/openclaw/wacrawl/internal/store"
 )
 
-func (a *app) runBackup(ctx context.Context, args []string) error {
-	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
-		printCommandUsage(a.stdout, "backup")
-		return nil
-	}
-	if args[0] == "help" {
-		if len(args) == 1 {
-			printCommandUsage(a.stdout, "backup")
+func (a *app) addBackupCommands(ctx context.Context, parent *command) {
+	for name, run := range map[string]func(context.Context, backup.Options) error{
+		"init":      a.runBackupInit,
+		"status":    a.runBackupStatus,
+		"push":      a.runBackupPush,
+		"pull":      a.runBackupPull,
+		"snapshots": a.runBackupSnapshots,
+	} {
+		var opts backup.Options
+		var noPush bool
+		cmd := parent.add(name, func() error {
+			if name == "init" || name == "push" {
+				opts.Push = !noPush
+				opts.ArchivePath, opts.SourcePath = a.dbPath, a.source
+			}
+			return run(ctx, opts)
+		})
+		cmd.StringVar(&opts.ConfigPath, "config", backup.DefaultConfigPath(), "")
+		cmd.StringVar(&opts.Repo, "repo", "", "")
+		cmd.StringVar(&opts.Remote, "remote", "", "")
+		cmd.StringVar(&opts.Identity, "identity", "", "")
+		cmd.Func("recipient", "", func(value string) error {
+			opts.Recipients = append(opts.Recipients, value)
 			return nil
+		})
+		cmd.BoolVar(&noPush, "no-push", false, "")
+		if name == "push" {
+			cmd.StringVar(&opts.Tag, "tag", "", "")
 		}
-		if printCommandUsage(a.stdout, append([]string{"backup"}, args[1:]...)...) {
-			return nil
+		if name == "pull" {
+			cmd.StringVar(&opts.Ref, "ref", "", "")
 		}
-		return usageErr(fmt.Errorf("unknown backup help topic %q", strings.Join(args[1:], " ")))
+		if name == "push" || name == "pull" {
+			cmd.BoolVar(&opts.NoMedia, "no-media", false, "")
+		}
+		if name == "snapshots" {
+			cmd.IntVar(&opts.Limit, "limit", 20, "")
+		}
 	}
-	command := args[0]
-	fs := commandFlags("backup " + command)
-	var opts backup.Options
-	fs.StringVar(&opts.ConfigPath, "config", backup.DefaultConfigPath(), "")
-	fs.StringVar(&opts.Repo, "repo", "", "")
-	fs.StringVar(&opts.Remote, "remote", "", "")
-	fs.StringVar(&opts.Identity, "identity", "", "")
-	fs.Func("recipient", "", func(value string) error {
-		opts.Recipients = append(opts.Recipients, value)
-		return nil
-	})
-	noPush := fs.Bool("no-push", false, "")
-	var run func(context.Context, backup.Options) error
-	switch command {
-	case "init":
-		run = a.runBackupInit
-	case "status":
-		run = a.runBackupStatus
-	case "push":
-		run = a.runBackupPush
-		fs.StringVar(&opts.Tag, "tag", "", "")
-		fs.BoolVar(&opts.NoMedia, "no-media", false, "")
-	case "pull":
-		run = a.runBackupPull
-		fs.StringVar(&opts.Ref, "ref", "", "")
-		fs.BoolVar(&opts.NoMedia, "no-media", false, "")
-	case "snapshots":
-		run = a.runBackupSnapshots
-		fs.IntVar(&opts.Limit, "limit", 20, "")
-	default:
-		return usageErr(fmt.Errorf("unknown backup command %q", command))
-	}
-	if ok, err := a.parseFlags(fs, args[1:]); !ok {
-		return err
-	}
-	if command == "init" || command == "push" {
-		opts.Push = !*noPush
-		opts.ArchivePath, opts.SourcePath = a.dbPath, a.source
-	}
-	return run(ctx, opts)
 }
 
 func (a *app) runBackupInit(ctx context.Context, opts backup.Options) error {
