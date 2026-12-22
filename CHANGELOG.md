@@ -2,7 +2,15 @@
 
 ## Unreleased
 
+## 0.5.6 - 2026-12-22
+
+**Highlights:** Prevent data loss when an empty import source or backup option would replace your entire local message history.
+
 - Reject blank CLI values and show help without running commands. A blank import source or backup option could replace the entire local message history with the wrong snapshot.
+
+  Since v0.3.5, `import --restore --source ""` could restore the default WhatsApp Desktop snapshot. Since v0.3.0, `backup pull --ref ""` could restore the backup checkout's current snapshot. Both commands now exit with code 2 before opening the archive.
+
+  Update scripts to omit an option instead of passing an empty value when you want the default. If a specific source or ref is required, stop the script when the value is blank.
 
 ## 0.5.5 - 2026-12-22
 
