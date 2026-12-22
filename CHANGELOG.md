@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Open current archives without waiting for a writer or repeating migrations, and skip full archive counts during fresh automatic sync checks.
+
+- Honor fractional `--after` timestamps in `messages` and `search` even when the bound falls between archived seconds.
+
+- Keep loading older messages in the web viewer through the last undated message.
+
+- Read `backup status` offline without fetching or rebasing an existing checkout, and avoid creating empty Git repositories during backup inspection.
+
+- Refresh the archive and scanner dependencies while keeping the Go 1.27.0 source minimum.
+
 - Use CodeQL Action 4.39.7 for the upstream fix to token redaction in debug artifacts.
 
 ## 0.5.4 - 2026-12-21

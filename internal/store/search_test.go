@@ -36,6 +36,7 @@ func TestSearchDateFiltersAndOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	between := older.Add(time.Nanosecond)
 	for _, tc := range []struct {
 		name   string
 		filter MessageFilter
@@ -44,6 +45,8 @@ func TestSearchDateFiltersAndOrder(t *testing.T) {
 		{"after excludes unknown dates", MessageFilter{After: &older}, []int64{5, 6, 4}},
 		{"before excludes unknown dates", MessageFilter{Before: &newer}, []int64{5, 6, 4}},
 		{"range includes endpoints", MessageFilter{After: &older, Before: &newer}, []int64{5, 6, 4}},
+		{"fractional start excludes the previous second", MessageFilter{After: &between, Asc: true}, []int64{5, 6}},
+		{"fractional end includes that second", MessageFilter{Before: &between}, []int64{4}},
 		{"ascending overrides relevance", MessageFilter{After: &older, Before: &newer, Asc: true}, []int64{4, 5, 6}},
 		{"ascending retains unknown dates first", MessageFilter{Asc: true}, []int64{1, 2, 3, 4, 5, 6}},
 		{"ascending limit selects oldest", MessageFilter{After: &older, Asc: true, Limit: 1}, []int64{4}},
@@ -61,6 +64,12 @@ func TestSearchDateFiltersAndOrder(t *testing.T) {
 			}
 			if !reflect.DeepEqual(pks, tc.want) {
 				t.Fatalf("search source keys = %v, want %v", pks, tc.want)
+			}
+			if filter.After != nil || filter.Before != nil {
+				rows, err := st.Messages(ctx, filter)
+				if err != nil || len(rows) != len(tc.want) {
+					t.Fatalf("messages count = %d, want %d, error %v", len(rows), len(tc.want), err)
+				}
 			}
 		})
 	}

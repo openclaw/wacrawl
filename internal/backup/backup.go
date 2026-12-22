@@ -218,8 +218,12 @@ func Status(ctx context.Context, opts Options) (Manifest, string, error) {
 	if err != nil {
 		return Manifest{}, "", err
 	}
-	if err := ensureRepo(ctx, cfg); err != nil {
-		return Manifest{}, "", err
+	// A configured remote can bootstrap a missing checkout. Never fetch or
+	// rebase an existing one just to inspect its local manifest.
+	if remote := syncOptions(cfg); remote.Remote != "" {
+		if err := mirror.EnsureRepo(ctx, remote); err != nil {
+			return Manifest{}, "", err
+		}
 	}
 	manifest, err := readManifest(cfg.Repo)
 	if err != nil {

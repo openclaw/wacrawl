@@ -80,7 +80,7 @@ Re-running `backup push` without archive changes leaves Git clean. When `--tag` 
 
 A refused push can leave a completed local snapshot commit. Re-running an unchanged push retries publication after the same history checks; it does not repair divergence or unverified history. See the recovery guidance below before changing the checkout. `backup pull --ref` fetches refs and reads the selected Git objects without checking them out or rewriting the backup checkout, but still replaces the configured archive.
 
-`backup status` reads only the cleartext manifest. `backup snapshots --limit N` lists the newest manifest-changing commits and their tags.
+`backup status` reads the local cleartext manifest and works offline even with an origin. It reports the snapshot in the checkout, which may be older than the remote. If the checkout is missing, a configured remote can still supply the initial clone. `backup snapshots --limit N` fetches from an existing origin and lists the newest manifest-changing commits and their tags. With no checkout or remote, neither inspection command creates a Git repository.
 
 ## Restore
 

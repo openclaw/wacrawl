@@ -137,7 +137,7 @@ wacrawl --json messages --has-media --limit 100
 | `--has-media` | Messages with media metadata only |
 | `--asc` | Oldest first |
 
-Date bounds are inclusive; date-only values mean midnight UTC. Messages with unknown or invalid timestamps remain available without date filters, but are excluded when either `--after` or `--before` is supplied. This applies to both `messages` and `search`.
+Date bounds are inclusive. Date-only values mean midnight UTC. The archive stores whole seconds, so `--after 2026-01-01T00:00:00.500Z` starts at `00:00:01Z`, while the same `--before` includes `00:00:00Z`. Messages with unknown or invalid timestamps remain available without date filters, but are excluded when either `--after` or `--before` is supplied. This applies to both `messages` and `search`.
 
 ### `search`
 
@@ -179,6 +179,8 @@ wacrawl --sync never web --port 8787
 
 The viewer prints a private URL and runs until Ctrl-C. It binds to IPv4 loopback, chooses a random free port by default, and uses a random access key stored in the URL fragment. The page consumes the key into memory and removes it from the address bar.
 
+Use **Load older messages** to reach the beginning of a chat. Messages without a usable date appear together under **Undated** above the earliest dated messages.
+
 The read-only interface uses a two-pane chat layout with day separators, deterministic contact avatars, dark and light themes, search highlighting, older-message pagination, and WhatsApp-style formatting for emphasis, code, quotes, lists, and links. Photos, stickers, and GIFs can render from local files behind the same key; media reads are content-sniffed, size-capped, and restricted to the archive media directory and bound WhatsApp source. Other attachments stay metadata-only. The viewer cannot alter archives, backup configuration, or sync schedules, and it cannot listen on a non-loopback address.
 
 ### `metadata`
@@ -209,7 +211,7 @@ wacrawl --sync-max-age 1h chats
 
 When the source is unavailable but an archive exists, `--sync auto` warns and continues with the archive. `--sync always` returns an error.
 
-Concurrent commands can share an archive. Archive migrations and imports acquire their write lock before reading and wait up to five seconds for another writer, avoiding stale-snapshot upgrade failures. This also applies when opening the archive with `--sync never`; read-only export and validation transactions remain deferred and can overlap a writer.
+Concurrent commands can share an archive. Opening a current archive skips migration and can read the last committed snapshot during an import. With `--sync auto`, a recent import time also skips the archive counts and source check. Older archives still migrate on open, even with `--sync never`. Migrations and imports wait up to five seconds for another writer.
 
 ## Global flags
 

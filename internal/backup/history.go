@@ -3,6 +3,8 @@ package backup
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	ckbackup "github.com/openclaw/crawlkit/backup"
@@ -29,6 +31,11 @@ func Snapshots(ctx context.Context, opts Options) ([]Snapshot, string, error) {
 	}
 	if limit < 1 {
 		return nil, "", fmt.Errorf("snapshot limit must be greater than zero")
+	}
+	if cfg.Remote == "" {
+		if _, err := os.Stat(filepath.Join(cfg.Repo, ".git")); os.IsNotExist(err) {
+			return []Snapshot{}, cfg.Repo, nil
+		}
 	}
 	history, err := ckbackup.History(ctx, syncOptions(cfg), limit)
 	if err != nil {

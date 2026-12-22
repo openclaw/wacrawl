@@ -17,6 +17,12 @@ const (
 	messageScanColumns   = `source_pk, source_row_pk, event_id, chat_jid, chat_name, msg_id, sender_jid, sender_name, ts, from_me, text, raw_type, message_type, media_type, media_title, media_path, media_url, media_size, starred, deleted_at, deletion_source, deletion_reason, last_seen_at, snippet`
 )
 
+func (s *Store) LastImportAt(ctx context.Context) time.Time {
+	lastImport, _ := s.q.GetSyncState(ctx, "last_import_at")
+	t, _ := time.Parse(time.RFC3339Nano, lastImport)
+	return t
+}
+
 func (s *Store) Status(ctx context.Context) (Status, error) {
 	counts, err := s.q.ArchiveCounts(ctx)
 	if err != nil {
@@ -50,10 +56,7 @@ func (s *Store) Status(ctx context.Context) (Status, error) {
 		return out, err
 	}
 	out.NewestObserved = fromUnix(newestObserved)
-	lastImport, _ := s.q.GetSyncState(ctx, "last_import_at")
-	if t, err := time.Parse(time.RFC3339Nano, lastImport); err == nil {
-		out.LastImportAt = t
-	}
+	out.LastImportAt = s.LastImportAt(ctx)
 	if value, err := s.q.GetSyncState(ctx, "source_snapshot_at"); err == nil {
 		out.LastSourceSnapshot, _ = time.Parse(time.RFC3339Nano, value)
 	}
@@ -119,7 +122,10 @@ func (s *Store) MessageBySourcePK(ctx context.Context, sourcePK int64) (Message,
 }
 
 func messageListQuery(filter MessageFilter) (string, []any) {
-	if filter.After != nil || filter.Before != nil {
+	// A descending page cursor must reach the undated tail. Explicit date
+	// filters, including a timestamp without a key, exclude that tail.
+	paging := filter.Before != nil && filter.BeforePK > 0 && !filter.Asc
+	if filter.After != nil || (filter.Before != nil && !paging) {
 		validQuery, validArgs := filteredMessagesQuery(filter, "")
 		if filter.Asc {
 			validQuery += " order by ts asc, source_pk asc limit ?"
@@ -143,9 +149,17 @@ func messageListQuery(filter MessageFilter) (string, []any) {
 	}
 
 	validQuery, validArgs := filteredMessagesQuery(filter, ", 0 as sort_bucket, ts as sort_ts")
-	validQuery += " and " + validUnixPredicate("ts")
-	invalidQuery, invalidArgs := filteredMessagesQuery(filter, ", 1 as sort_bucket, 0 as sort_ts")
+	if !paging {
+		validQuery += " and " + validUnixPredicate("ts")
+	}
+	undated := filter
+	undated.Before = nil
+	invalidQuery, invalidArgs := filteredMessagesQuery(undated, ", 1 as sort_bucket, 0 as sort_ts")
 	invalidQuery += " and " + invalidUnixPredicate("ts")
+	if paging && filter.Before.Unix() == 0 {
+		invalidQuery += " and source_pk < ?"
+		invalidArgs = append(invalidArgs, filter.BeforePK)
+	}
 	query := "select " + messageScanColumns + " from (select * from (" + validQuery + " order by ts desc, source_pk desc limit ?) union all select * from (" + invalidQuery + " order by source_pk desc limit ?)) order by sort_bucket asc, sort_ts desc, source_pk desc limit ?"
 	args := append([]any{}, validArgs...)
 	args = append(args, filter.Limit)
@@ -226,7 +240,12 @@ func applyMessageFilters(query string, args []any, filter MessageFilter, joined 
 	}
 	if filter.After != nil {
 		query += " and " + prefix + "ts >= ?"
-		args = append(args, unix(*filter.After))
+		// The archive stores whole seconds. Round the inclusive lower bound up.
+		start := unix(*filter.After)
+		if filter.After.Nanosecond() != 0 {
+			start++
+		}
+		args = append(args, start)
 	}
 	if filter.Before != nil {
 		if filter.BeforePK > 0 {

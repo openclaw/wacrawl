@@ -36,7 +36,7 @@ func sourceState(ctx context.Context, tx *sql.Tx, key string) (string, error) {
 	return strings.TrimSpace(value), err
 }
 
-func migrateSources(ctx context.Context, tx *sql.Tx) error {
+func migrateSources(ctx context.Context, tx *sql.Tx, version int) error {
 	if _, err := tx.ExecContext(ctx, sourceSchemaSQL); err != nil {
 		return err
 	}
@@ -48,10 +48,6 @@ func migrateSources(ctx context.Context, tx *sql.Tx) error {
 		if err := ensureColumn(ctx, tx, "message_revisions", col.name, col.def); err != nil {
 			return err
 		}
-	}
-	var version int
-	if err := tx.QueryRowContext(ctx, `pragma user_version`).Scan(&version); err != nil {
-		return err
 	}
 	if version >= 4 {
 		return nil
