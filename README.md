@@ -1,6 +1,7 @@
-# wacrawl
-
-![wacrawl banner](docs/assets/readme-banner.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-banner-dark.png">
+  <img src="docs/assets/readme-banner-light.png" alt="wacrawl: WhatsApp archaeology. Old messages buried in layers of earth by year, and wacrawl search finding them.">
+</picture>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/openclaw/wacrawl/ci.yml?branch=main&style=flat-square&label=ci)](https://github.com/openclaw/wacrawl/actions/workflows/ci.yml)
 [![GitHub release](https://img.shields.io/github/v/release/openclaw/wacrawl?style=flat-square)](https://github.com/openclaw/wacrawl/releases/latest)
@@ -8,31 +9,30 @@
 [![License](https://img.shields.io/github/license/openclaw/wacrawl?style=flat-square)](LICENSE)
 [![Homebrew](https://img.shields.io/badge/Homebrew-openclaw%2Ftap%2Fwacrawl-FBB040?style=flat-square&logo=homebrew&logoColor=black)](https://github.com/openclaw/homebrew-tap/blob/main/Formula/wacrawl.rb)
 
-`wacrawl` imports chats, contacts, messages, and media metadata from a read-only snapshot of WhatsApp Desktop on macOS. Search the local SQLite archive, export contacts, browse conversations in a private web viewer, or back up the archive to encrypted Git snapshots.
+**wacrawl** copies your WhatsApp Desktop history on macOS into an archive you own. Search it, browse it in a private web viewer, export contacts, and keep encrypted backups in Git. It only ever reads WhatsApp's data.
 
-![wacrawl web viewer](docs/assets/webui-chat-dark.png)
+[Install](#install) · [Quick start](#quick-start) · [Commands](docs/commands.md) · [Backups](docs/backups.md) · [Changelog](CHANGELOG.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/webui-chat-dark.png">
+  <img src="docs/assets/webui-chat-light.png" alt="The wacrawl web viewer with an example conversation">
+</picture>
 
 ## Install
-
-Upgrading from v0.3.13 or earlier? v0.4.0 migrates archives to schema 5. Preserve a pre-upgrade archive/media copy and encrypted snapshot, then upgrade every backup reader and writer. Read the [upgrade and rollback guide](docs/backups.md#upgrading-archive-and-backup-readers) before opening an existing archive.
-
-On macOS, v0.3.10 and newer require macOS 13 or newer. v0.3.9 remains the last release supporting macOS 12.
-
-Install with Homebrew.
 
 ```bash
 brew install openclaw/tap/wacrawl
 ```
 
-Upgrade later with `brew upgrade openclaw/tap/wacrawl`.
+Importing needs macOS 13 or newer and the WhatsApp desktop app. The macOS, Linux and Windows builds on [GitHub Releases](https://github.com/openclaw/wacrawl/releases/latest) can also open an existing archive or encrypted backup. v0.3.9 is the last release for macOS 12.
 
-To install from source, use Go 1.27.0 or newer.
+From source, with Go 1.27.0 or newer:
 
 ```bash
 go install github.com/openclaw/wacrawl/cmd/wacrawl@latest
 ```
 
-Direct source discovery requires macOS and the desktop WhatsApp app. Release builds for macOS, Linux, and Windows can work with an existing archive or encrypted backup.
+**Upgrading from v0.3.13 or earlier?** Newer versions migrate the archive to schema 5. Keep a copy of the old archive, its media and an encrypted snapshot, and upgrade every machine that reads or writes the backup. Read the [upgrade and rollback guide](docs/backups.md#upgrading-archive-and-backup-readers) first.
 
 ## Quick start
 
