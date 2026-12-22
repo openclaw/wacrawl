@@ -483,7 +483,8 @@ func parseBefore(w http.ResponseWriter, r *http.Request) (*time.Time, int64, boo
 		return nil, 0, true
 	}
 	seconds, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || seconds <= 0 {
+	// The viewer sends zero plus a row key to continue through undated messages.
+	if err != nil || seconds < 0 || (seconds == 0 && rawPK == "") {
 		http.Error(w, "before must be a positive unix timestamp", http.StatusBadRequest)
 		return nil, 0, false
 	}

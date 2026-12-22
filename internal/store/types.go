@@ -163,9 +163,8 @@ type MessageFilter struct {
 	After       *time.Time
 	Before      *time.Time
 	// BeforePK tightens Before into a composite cursor: rows must have
-	// ts < Before, or ts == Before with source_pk < BeforePK. Without it,
-	// paging by timestamp alone can stall when a page boundary lands inside
-	// a run of messages that share the same second.
+	// ts < Before, or ts == Before with source_pk < BeforePK. Descending
+	// pages end with undated rows, using Unix second zero and the same key.
 	BeforePK       int64
 	FromMe         *bool
 	HasMedia       bool

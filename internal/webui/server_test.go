@@ -138,6 +138,34 @@ func TestHandlerMessagesBeforePagination(t *testing.T) {
 	}
 }
 
+func TestHandlerPagesThroughUndatedMessages(t *testing.T) {
+	archive := testArchive(t)
+	if _, err := archive.DB().Exec(`update messages set ts=case source_pk when 1 then 0 when 3 then 253402300800 else ts end`); err != nil {
+		t.Fatal(err)
+	}
+	handler := NewHandler(archive, testToken, testHost)
+	t.Cleanup(handler.close)
+	cursor := ""
+	for _, want := range []int64{2, 3, 1, 0} {
+		page := request(t, handler, "/api/messages?chat=123%40g.us&limit=1"+cursor, testToken)
+		var messages []messageResponse
+		if page.Code != http.StatusOK || json.Unmarshal(page.Body.Bytes(), &messages) != nil {
+			t.Fatalf("cursor %q: %d %s", cursor, page.Code, page.Body.String())
+		}
+		if want == 0 && len(messages) == 0 {
+			break
+		}
+		if len(messages) != 1 || messages[0].SourcePK != want {
+			t.Fatalf("cursor %q: want message %d, got %v", cursor, want, messages)
+		}
+		var before int64
+		if !messages[0].Timestamp.IsZero() {
+			before = messages[0].Timestamp.Unix()
+		}
+		cursor = "&before=" + strconv.FormatInt(before, 10) + "&before_pk=" + strconv.FormatInt(want, 10)
+	}
+}
+
 func TestHandlerServesInlineMedia(t *testing.T) {
 	ctx := context.Background()
 	archive, err := store.Open(ctx, filepath.Join(t.TempDir(), "media.db"))

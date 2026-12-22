@@ -942,10 +942,10 @@ func TestSyncArchiveKeepsExistingArchiveWhenSourceUnavailable(t *testing.T) {
 func TestSyncDecisionHelpers(t *testing.T) {
 	now := time.Now().UTC()
 	status := store.Status{Messages: 3, NewestMessage: now, NewestObserved: now, LastImportAt: now.Add(-time.Hour)}
-	if !archiveNeedsSyncCheck(status, 15*time.Minute) {
+	if !archiveNeedsSyncCheck(status.LastImportAt, 15*time.Minute) {
 		t.Fatal("old import should need sync check")
 	}
-	if archiveNeedsSyncCheck(status, -1) {
+	if archiveNeedsSyncCheck(status.LastImportAt, -1) {
 		t.Fatal("negative max age should disable auto checks")
 	}
 	if !sourceAheadOfArchive(whatsappdb.Source{MessageRows: 3, MessageRowsKnown: true, NewestMessage: now.Add(time.Second).Format(time.RFC3339)}, status) {

@@ -25,6 +25,33 @@ func TestBackupDefaultsToLocal(t *testing.T) {
 	}
 }
 
+func TestBackupInspectionLeavesMissingLocalRepoAlone(t *testing.T) {
+	root := t.TempDir()
+	opts := Options{ConfigPath: filepath.Join(root, "backup.json"), Repo: filepath.Join(root, "missing")}
+	if _, _, err := Status(t.Context(), opts); !os.IsNotExist(err) {
+		t.Fatalf("missing manifest: %v", err)
+	}
+	if snapshots, _, err := Snapshots(t.Context(), opts); err != nil || len(snapshots) != 0 {
+		t.Fatalf("missing history: %v, %v", snapshots, err)
+	}
+	if _, err := os.Stat(opts.Repo); !os.IsNotExist(err) {
+		t.Fatalf("inspection created a repository: %v", err)
+	}
+}
+
+func TestBackupStatusReadsLocalManifestOffline(t *testing.T) {
+	root := t.TempDir()
+	opts := Options{ConfigPath: filepath.Join(root, "backup.json"), Repo: filepath.Join(root, "repo")}
+	runGit(t, "", "init", opts.Repo)
+	runGit(t, opts.Repo, "remote", "add", "origin", filepath.Join(root, "offline.git"))
+	if err := os.WriteFile(filepath.Join(opts.Repo, "manifest.json"), []byte(`{"encrypted":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if manifest, _, err := Status(t.Context(), opts); err != nil || !manifest.Encrypted {
+		t.Fatalf("local status: %+v, %v", manifest, err)
+	}
+}
+
 func TestBackupInitWithoutRemote(t *testing.T) {
 	root := t.TempDir()
 	opts := Options{ConfigPath: filepath.Join(root, "backup.json"), Repo: filepath.Join(root, "repo"), Identity: filepath.Join(root, "age.key"), Push: true}

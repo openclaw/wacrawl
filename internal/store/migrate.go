@@ -4,23 +4,37 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
+	"github.com/openclaw/wacrawl/internal/store/storedb"
 )
 
 const schemaVersion = 5
 
-func (s *Store) migrate(ctx context.Context) error {
+func archiveVersion(ctx context.Context, db storedb.DBTX) (int, error) {
 	var current int
-	if err := s.db.QueryRowContext(ctx, "pragma user_version").Scan(&current); err != nil {
-		return fmt.Errorf("read schema version: %w", err)
+	if err := db.QueryRowContext(ctx, "pragma user_version").Scan(&current); err != nil {
+		return 0, fmt.Errorf("read schema version: %w", err)
 	}
 	if current > schemaVersion {
-		return fmt.Errorf("database schema version %d is newer than this wacrawl build supports (%d)", current, schemaVersion)
+		return 0, fmt.Errorf("database schema version %d is newer than this wacrawl build supports (%d)", current, schemaVersion)
+	}
+	return current, nil
+}
+
+func (s *Store) migrate(ctx context.Context) error {
+	if current, err := archiveVersion(ctx, s.db); err != nil || current == schemaVersion {
+		return err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer rollback(tx)
+	// Another process may have completed the upgrade while we waited for the writer.
+	current, err := archiveVersion(ctx, tx)
+	if err != nil || current == schemaVersion {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, schemaSQL); err != nil {
 		return fmt.Errorf("migrate schema: %w", err)
 	}
@@ -72,7 +86,7 @@ begin select raise(abort, 'messages.event_id is required'); end;`); err != nil {
 			return err
 		}
 	}
-	if err := migrateSources(ctx, tx); err != nil {
+	if err := migrateSources(ctx, tx, current); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("pragma user_version = %d", schemaVersion)); err != nil {

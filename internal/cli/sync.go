@@ -34,12 +34,16 @@ func (a *app) syncArchive(ctx context.Context, st *store.Store) error {
 		return nil
 	}
 
-	status, err := st.Status(ctx)
-	if err != nil {
-		return err
-	}
-	if a.syncMode == archiveSyncAuto && !archiveNeedsSyncCheck(status, a.syncMaxAge) {
-		return nil
+	var status store.Status
+	if a.syncMode == archiveSyncAuto {
+		if !archiveNeedsSyncCheck(st.LastImportAt(ctx), a.syncMaxAge) {
+			return nil
+		}
+		var err error
+		status, err = st.Status(ctx)
+		if err != nil {
+			return err
+		}
 	}
 
 	source, err := whatsappdb.Discover(ctx, a.source)
@@ -68,14 +72,14 @@ func (a *app) syncArchive(ctx context.Context, st *store.Store) error {
 	return err
 }
 
-func archiveNeedsSyncCheck(status store.Status, maxAge time.Duration) bool {
-	if status.LastImportAt.IsZero() {
+func archiveNeedsSyncCheck(lastImport time.Time, maxAge time.Duration) bool {
+	if lastImport.IsZero() {
 		return true
 	}
 	if maxAge < 0 {
 		return false
 	}
-	return time.Since(status.LastImportAt) >= maxAge
+	return time.Since(lastImport) >= maxAge
 }
 
 func sourceAheadOfArchive(source whatsappdb.Source, status store.Status) bool {
