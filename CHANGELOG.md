@@ -2,17 +2,24 @@
 
 ## Unreleased
 
-- Open current archives without waiting for a writer or repeating migrations, and skip full archive counts during fresh automatic sync checks.
+## 0.5.5 - 2026-12-22
+
+**Highlights:** Search large archives faster, keep reading during imports, and fix CodeQL token redaction in debug artifacts.
+
+- Median warm search time fell from 99 ms to 11 ms on a synthetic 100,000-message archive. Reads no longer fail with `SQLITE_BUSY` during an import.
+
+- Keep loading older messages in the web viewer through the last undated message.
+  The viewer now shows all 612 messages in a synthetic chat that previously stopped at 305.
 
 - Honor fractional `--after` timestamps in `messages` and `search` even when the bound falls between archived seconds.
 
-- Keep loading older messages in the web viewer through the last undated message.
-
 - Read `backup status` offline without fetching or rebasing an existing checkout, and avoid creating empty Git repositories during backup inspection.
 
-- Refresh the archive and scanner dependencies while keeping the Go 1.27.0 source minimum.
+- Open current archives without waiting for a writer or repeating migrations, and skip full archive counts during fresh automatic sync checks.
 
 - Use CodeQL Action 4.39.7 for the upstream fix to token redaction in debug artifacts.
+
+- Refresh the archive and scanner dependencies while keeping the Go 1.27.0 source minimum.
 
 ## 0.5.4 - 2026-12-21
 
