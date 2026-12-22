@@ -90,6 +90,8 @@ wacrawl backup pull
 
 The pull command updates the configured checkout, decrypts every shard with the local identity, verifies plaintext hashes, restores copied media, validates cross-table references, and replaces the configured archive in one transaction.
 
+Omit `--ref` to restore the current snapshot. A blank `--ref`, `--repo`, `--remote`, `--config`, or `--identity` stops the command before it reads the backup configuration or opens the destination archive.
+
 Test a restore without touching the primary archive:
 
 ```bash

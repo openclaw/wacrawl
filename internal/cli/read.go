@@ -8,10 +8,32 @@ import (
 	"github.com/openclaw/wacrawl/internal/whatsappdb"
 )
 
-func (a *app) runStatus(ctx context.Context, args []string) error {
-	if ok, err := a.parseFlags(commandFlags("status"), args); !ok {
-		return err
+func (a *app) addReadCommands(ctx context.Context, root *command) {
+	root.add("status", func() error { return a.runStatus(ctx) })
+	root.add("doctor", func() error { return a.runDoctor(ctx) }).StringVar(&a.source, "source", "", "")
+	for _, name := range []string{"import", "sync"} {
+		var opts whatsappdb.ImportOptions
+		cmd := root.add(name, func() error {
+			opts.SourcePath = a.source
+			return a.runImport(ctx, opts)
+		})
+		cmd.StringVar(&a.source, "source", "", "")
+		cmd.BoolVar(&opts.CopyMedia, "copy-media", false, "")
+		cmd.BoolVar(&opts.Restore, "restore", false, "")
+		cmd.BoolVar(&opts.AdoptSource, "adopt-source", false, "")
 	}
+	for _, name := range []string{"chats", "unread"} {
+		var limit int
+		unread := name == "unread"
+		cmd := root.add(name, func() error { return a.runChats(ctx, limit, unread) })
+		cmd.IntVar(&limit, "limit", 50, "")
+		if !unread {
+			cmd.BoolVar(&unread, "unread", false, "")
+		}
+	}
+}
+
+func (a *app) runStatus(ctx context.Context) error {
 	return a.withArchiveStore(ctx, func(st *store.Store) error {
 		status, err := st.Status(ctx)
 		if err != nil {
@@ -21,13 +43,8 @@ func (a *app) runStatus(ctx context.Context, args []string) error {
 	})
 }
 
-func (a *app) runDoctor(ctx context.Context, args []string) error {
-	fs := commandFlags("doctor")
-	source := fs.String("source", a.source, "")
-	if ok, err := a.parseFlags(fs, args); !ok {
-		return err
-	}
-	src, err := whatsappdb.Discover(ctx, *source)
+func (a *app) runDoctor(ctx context.Context) error {
+	src, err := whatsappdb.Discover(ctx, a.source)
 	if err != nil {
 		return err
 	}
@@ -38,16 +55,7 @@ func (a *app) runDoctor(ctx context.Context, args []string) error {
 	})
 }
 
-func (a *app) runImport(ctx context.Context, command string, args []string) error {
-	fs := commandFlags(command)
-	var opts whatsappdb.ImportOptions
-	fs.StringVar(&opts.SourcePath, "source", a.source, "")
-	fs.BoolVar(&opts.CopyMedia, "copy-media", false, "")
-	fs.BoolVar(&opts.Restore, "restore", false, "")
-	fs.BoolVar(&opts.AdoptSource, "adopt-source", false, "")
-	if ok, err := a.parseFlags(fs, args); !ok {
-		return err
-	}
+func (a *app) runImport(ctx context.Context, opts whatsappdb.ImportOptions) error {
 	if opts.Restore && opts.AdoptSource {
 		return usageErr(errors.New("--restore and --adopt-source are mutually exclusive"))
 	}
@@ -60,22 +68,13 @@ func (a *app) runImport(ctx context.Context, command string, args []string) erro
 	})
 }
 
-func (a *app) runChats(ctx context.Context, command string, args []string) error {
-	fs := commandFlags(command)
-	limit := fs.Int("limit", 50, "")
-	unread := command == "unread"
-	if !unread {
-		fs.BoolVar(&unread, "unread", false, "")
-	}
-	if ok, err := a.parseFlags(fs, args); !ok {
-		return err
-	}
+func (a *app) runChats(ctx context.Context, limit int, unread bool) error {
 	return a.withArchiveStore(ctx, func(st *store.Store) error {
 		list := st.ListChats
 		if unread {
 			list = st.ListUnreadChats
 		}
-		chats, err := list(ctx, *limit)
+		chats, err := list(ctx, limit)
 		if err != nil {
 			return err
 		}

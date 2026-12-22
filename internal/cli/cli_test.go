@@ -555,7 +555,7 @@ func TestRunUsageErrors(t *testing.T) {
 		}
 	}
 	err = Run(context.Background(), []string{"--db", "", "status"}, &stdout, &stderr)
-	if err == nil || !strings.Contains(err.Error(), "db path is required") {
+	if ExitCode(err) != 2 || !strings.Contains(err.Error(), "--db needs a value") {
 		t.Fatalf("expected db path error, got %v", err)
 	}
 	err = Run(context.Background(), []string{"--sync", "sometimes", "status"}, &stdout, &stderr)
@@ -575,10 +575,10 @@ func TestRunUsageErrors(t *testing.T) {
 		t.Fatalf("expected contacts subcommand error, got %v", err)
 	}
 	err = Run(context.Background(), []string{"contacts", "export", "extra"}, &stdout, &stderr)
-	if err == nil || !strings.Contains(err.Error(), "contacts export takes no arguments") {
+	if err == nil || !strings.Contains(err.Error(), "contacts export takes flags only") {
 		t.Fatalf("expected contacts export args error, got %v", err)
 	}
-	err = Run(context.Background(), []string{"web", "--port", "-1"}, &stdout, &stderr)
+	err = Run(context.Background(), []string{"web", "--port=-1"}, &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "--port must be between") {
 		t.Fatalf("expected web port error, got %v", err)
 	}
@@ -1010,23 +1010,6 @@ func TestCLIHelpers(t *testing.T) {
 	}
 	if firstNonEmpty("", "x") != "x" || firstNonEmpty("", "") != "" {
 		t.Fatal("firstNonEmpty mismatch")
-	}
-	args, query, err := splitSearchArgs([]string{"launch", "--limit", "5", "--from-them"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if query != "launch" || strings.Join(args, " ") != "--limit 5 --from-them" {
-		t.Fatalf("unexpected split args=%v query=%q", args, query)
-	}
-	if _, _, err := splitSearchArgs([]string{"one", "two"}); err == nil {
-		t.Fatal("expected multi-query split error")
-	}
-	if _, _, err := splitSearchArgs([]string{"--limit"}); err == nil {
-		t.Fatal("expected missing flag value error")
-	}
-	args, query, err = splitSearchArgs([]string{"--limit=5", "launch", "--sender=alice"})
-	if err != nil || query != "launch" || strings.Join(args, " ") != "--limit=5 --sender=alice" {
-		t.Fatalf("inline flags consumed the query: %v %q %v", args, query, err)
 	}
 	fs := flag.NewFlagSet("test", flag.ContinueOnError)
 	flags := bindMessageFlags(fs)

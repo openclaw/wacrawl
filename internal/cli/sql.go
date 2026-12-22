@@ -28,15 +28,8 @@ func (r sqlQueryResult) MarshalJSON() ([]byte, error) {
 	return json.Marshal(r.rows)
 }
 
-func (a *app) runSQL(ctx context.Context, args []string) error {
-	if commandWantsHelp(args) {
-		printCommandUsage(a.stdout, "sql")
-		return nil
-	}
-	query := strings.TrimSpace(strings.Join(args, " "))
-	if query == "" {
-		return usageErr(errors.New("sql query required"))
-	}
+func (a *app) runSQL(ctx context.Context, query string) error {
+	query = strings.TrimSpace(query)
 	if err := validateReadOnlySQL(query); err != nil {
 		return err
 	}

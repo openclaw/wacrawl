@@ -2,8 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
-	"flag"
 	"strings"
 	"unicode"
 
@@ -11,21 +9,7 @@ import (
 	"github.com/openclaw/wacrawl/internal/store"
 )
 
-func (a *app) runContacts(ctx context.Context, args []string) error {
-	if len(args) == 0 || args[0] != "export" {
-		return usageErr(errors.New("contacts supports export only"))
-	}
-	fs := commandFlags("contacts export")
-	if err := fs.Parse(args[1:]); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			printCommandUsage(a.stdout, "contacts", "export")
-			return nil
-		}
-		return usageErr(err)
-	}
-	if fs.NArg() != 0 {
-		return usageErr(errors.New("contacts export takes no arguments"))
-	}
+func (a *app) runContacts(ctx context.Context) error {
 	return a.withArchiveStore(ctx, func(st *store.Store) error {
 		contacts, err := st.Contacts(ctx)
 		if err != nil {

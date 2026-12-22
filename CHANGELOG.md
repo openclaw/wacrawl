@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject blank CLI values and show help without running commands. A blank import source or backup option could replace the entire local message history with the wrong snapshot.
+
 ## 0.5.5 - 2026-12-22
 
 **Highlights:** Search large archives faster, keep reading during imports, and fix CodeQL token redaction in debug artifacts.

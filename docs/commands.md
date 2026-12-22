@@ -2,6 +2,12 @@
 
 `wacrawl` reads macOS WhatsApp Desktop data into its own local SQLite archive. This page covers paths, import behavior, commands, filters, and automatic sync.
 
+## Arguments and help
+
+Put global options before the command. Omit an option to use its default. An explicit value must contain at least one non-whitespace character, including in `--name=value` form. Missing or blank values and blank query arguments exit with code 2 before opening the archive. For example, omit `--chat` to include all chats. Passing `--chat ""` is an error.
+
+Use `--db=-archive.db` for a value starting with a dash. Put `--` before a literal query that starts with a dash, as in `wacrawl search -- --help`. Before `--`, `-h` and `--help` show the most specific command's usage and exit successfully, even after a query or in place of an option value. You can also run `wacrawl help backup pull`.
+
 ## Paths
 
 The default WhatsApp Desktop source is:
