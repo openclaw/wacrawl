@@ -287,13 +287,16 @@ type messageScanner interface {
 	Scan(dest ...any) error
 }
 
-func scanMessage(row messageScanner) (Message, error) {
+func scanMessage(row messageScanner, extraColumns ...any) (Message, error) {
 	var m Message
 	var ts, deletedAt, lastSeenAt int64
 	var fromMe, starred int
-	if err := row.Scan(&m.SourcePK, &m.SourceRowPK, &m.EventID, &m.ChatJID, &m.ChatName, &m.MessageID, &m.SenderJID, &m.SenderName,
+	columns := []any{
+		&m.SourcePK, &m.SourceRowPK, &m.EventID, &m.ChatJID, &m.ChatName, &m.MessageID, &m.SenderJID, &m.SenderName,
 		&ts, &fromMe, &m.Text, &m.RawType, &m.MessageType, &m.MediaType, &m.MediaTitle, &m.MediaPath, &m.MediaURL,
-		&m.MediaSize, &starred, &deletedAt, &m.DeletionSource, &m.DeletionReason, &lastSeenAt, &m.Snippet); err != nil {
+		&m.MediaSize, &starred, &deletedAt, &m.DeletionSource, &m.DeletionReason, &lastSeenAt, &m.Snippet,
+	}
+	if err := row.Scan(append(columns, extraColumns...)...); err != nil {
 		return Message{}, err
 	}
 	m.Timestamp = fromUnix(ts)

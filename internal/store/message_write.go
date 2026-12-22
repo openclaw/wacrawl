@@ -91,9 +91,7 @@ media_title=excluded.media_title, media_path=excluded.media_path, media_url=excl
 media_size=excluded.media_size, starred=excluded.starred, deleted_at=excluded.deleted_at,
 deletion_source=excluded.deletion_source, deletion_reason=excluded.deletion_reason,
 last_seen_at=excluded.last_seen_at`,
-		m.SourcePK, m.SourceRowPK, m.EventID, m.ChatJID, m.ChatName, m.MessageID, m.SenderJID, m.SenderName, messageUnix(m), boolInt(m.FromMe), m.Text,
-		m.RawType, m.MessageType, m.MediaType, m.MediaTitle, m.MediaPath, m.MediaURL, m.MediaSize, boolInt(m.Starred),
-		nullableUnix(m.DeletedAt), nullableString(m.DeletionSource), nullableString(m.DeletionReason), unix(m.LastSeenAt)); err != nil {
+		append(columnsExceptLastSeen(m), unix(m.LastSeenAt))...); err != nil {
 		return err
 	}
 	if !preserveExistingFTS {
@@ -107,6 +105,14 @@ values((select rowid from messages where source_pk=?),?,?,?,?)`, m.SourcePK,
 		}
 	}
 	return nil
+}
+
+func columnsExceptLastSeen(m Message) []any {
+	return []any{
+		m.SourcePK, m.SourceRowPK, m.EventID, m.ChatJID, m.ChatName, m.MessageID, m.SenderJID, m.SenderName, messageUnix(m), boolInt(m.FromMe), m.Text,
+		m.RawType, m.MessageType, m.MediaType, m.MediaTitle, m.MediaPath, m.MediaURL, m.MediaSize, boolInt(m.Starred),
+		nullableUnix(m.DeletedAt), nullableString(m.DeletionSource), nullableString(m.DeletionReason),
+	}
 }
 
 func messageHasPayload(message Message) bool {

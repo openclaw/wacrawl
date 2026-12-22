@@ -104,6 +104,9 @@ delete from sync_state;`); err != nil {
 	// Source observations precede derived lifecycle effects. Reobserving a
 	// removed chat must not create a new source payload merely as time passes.
 	for _, m := range messages {
+		if m.matchesArchive {
+			continue
+		}
 		if err := recordSource(ctx, tx, m, now); err != nil {
 			return err
 		}
@@ -191,6 +194,13 @@ last_seen_at=excluded.last_seen_at`,
 		mediaRoot = stats.MediaRoot
 	}
 	for _, m := range messages {
+		chatRemoved := !m.DeletedAt.IsZero()
+		if m.matchesArchive && !chatRemoved {
+			if _, err := tx.ExecContext(ctx, `update messages set last_seen_at=? where source_pk=?`, observedAt, m.SourcePK); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := upsertMessage(ctx, tx, m, now, mediaRoot); err != nil {
 			return err
 		}

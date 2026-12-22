@@ -136,6 +136,7 @@ type Message struct {
 	// Rejected optional cache paths are not evidence of a cleared source payload.
 	SourceMediaPathRejected bool `json:"-"`
 	mediaContentChanged     bool
+	matchesArchive          bool
 	sourceMapping           *SourceMapping
 	sourceChatJID           string
 	sourceSenderJID         string

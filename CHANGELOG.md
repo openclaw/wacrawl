@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Match and write only new or changed messages during repeated imports, which makes syncing large archives much faster and uses less memory. Thanks @vladsh18.
+
 ## 0.5.6 - 2026-12-22
 
 **Highlights:** Prevent data loss when an empty import source or backup option would replace your entire local message history.

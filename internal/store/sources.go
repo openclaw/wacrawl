@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"slices"
 	"strings"
 	"time"
 )
@@ -137,7 +139,18 @@ func resolveImportMessages(ctx context.Context, tx *sql.Tx, restore bool, stats 
 		}
 		return resolved, nil
 	}
-	archived, err := txMessages(ctx, tx)
+	resolved := append([]Message(nil), input...)
+	if err := bindKnownMessages(ctx, tx, stats, resolved); err != nil {
+		return nil, err
+	}
+	oldestNew, newestNew := int64(math.MaxInt64), int64(math.MinInt64)
+	for _, m := range resolved {
+		if m.sourceMapping == nil {
+			oldestNew, newestNew = min(oldestNew, messageUnix(m)), max(newestNew, messageUnix(m))
+		}
+	}
+	// Every match requires an equal timestamp, so this range has all candidates.
+	archived, err := scanMessages(ctx, tx, `select `+messageSelectColumns+` from messages where ts between ? and ? order by rowid`, oldestNew, newestNew)
 	if err != nil {
 		return nil, err
 	}
@@ -145,22 +158,23 @@ func resolveImportMessages(ctx context.Context, tx *sql.Tx, restore bool, stats 
 	if err != nil {
 		return nil, err
 	}
-	byKey := map[string]SourceMapping{}
+	occupied, err := archivedPKs(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	archiveEmpty := len(occupied) == 0
 	byRow := map[int64][]SourceMapping{}
 	byEvent := map[string]Message{}
 	candidates := map[string][]Message{}
-	occupied := map[int64]bool{}
 	storeEvents := map[string]bool{}
 	for _, m := range archived {
 		byEvent[m.EventID] = m
-		occupied[m.SourcePK] = true
 		key, complete := eventDiscriminator(normalizedContactMessage(m, aliases))
 		if complete {
 			candidates[key] = append(candidates[key], m)
 		}
 	}
 	for _, m := range mappings {
-		byKey[mappingKey(m)] = m
 		if m.AccountIdentity == stats.AccountIdentity && m.SourceStoreIdentity == stats.SourceStoreIdentity {
 			storeEvents[m.EventID] = true
 			byRow[m.SourceRowPK] = append(byRow[m.SourceRowPK], m)
@@ -171,7 +185,6 @@ func resolveImportMessages(ctx context.Context, tx *sql.Tx, restore bool, stats 
 		key, _ := eventDiscriminator(normalizedContactMessage(m, aliases))
 		incomingCounts[key]++
 	}
-	resolved := append([]Message(nil), input...)
 	// Legacy archives without a store fingerprint may only adopt raw bindings
 	// while establishing their first fingerprint. Never infer a previous store.
 	oldStore, err := sourceState(ctx, tx, "merge_source_store_identity")
@@ -193,30 +206,22 @@ func resolveImportMessages(ctx context.Context, tx *sql.Tx, restore bool, stats 
 	}
 	for i := range resolved {
 		m := &resolved[i]
-		if m.SourceRowPK == 0 {
-			m.SourceRowPK = m.SourcePK
-		}
-		m.sourceChatJID, m.sourceSenderJID = m.ChatJID, m.SenderJID
 		rawKey, _ := eventDiscriminator(*m)
 		key, complete := eventDiscriminator(normalizedContactMessage(*m, aliases))
 		mapping := SourceMapping{stats.AccountIdentity, stats.SourceStoreIdentity, m.SourceRowPK, rawKey, "", "separate"}
-		if known, ok := byKey[mappingKey(mapping)]; ok {
-			canonical, ok := byEvent[known.EventID]
-			if !ok {
-				return nil, errors.New("source mapping references missing event")
-			}
-			m.SourcePK = canonical.SourcePK
-			m.EventID = canonical.EventID
-			m.ChatJID, m.SenderJID = canonical.ChatJID, canonical.SenderJID
-			mapping = known
+		if m.sourceMapping != nil {
+			mapping = *m.sourceMapping
 		} else {
 			var match *Message
 			// Within a known source row, ordinary attachment type changes and
 			// cleared payloads retain the established event. Reactions remain
 			// separate incarnations; cross-store matching still uses the full tuple.
 			for _, prior := range byRow[m.SourceRowPK] {
+				candidate, found := byEvent[prior.EventID]
+				if !found && prior.Discriminator == rawKey {
+					return nil, errors.New("source mapping references missing event")
+				}
 				if sameSourceRowEvent(prior.Discriminator, rawKey) {
-					candidate := byEvent[prior.EventID]
 					if match != nil && match.EventID != candidate.EventID {
 						match = nil
 						break
@@ -252,7 +257,7 @@ func resolveImportMessages(ctx context.Context, tx *sql.Tx, restore bool, stats 
 					mapping.MatchKind = "unique-contact"
 				}
 				m.ChatJID, m.SenderJID = match.ChatJID, match.SenderJID
-			case len(archived) == 0 && !occupied[m.SourcePK]:
+			case archiveEmpty && !occupied[m.SourcePK]:
 				// Retain first-import reader keys; all later stores allocate archive keys.
 				m.EventID = messageEventID(m.SourcePK)
 				mapping.MatchKind = "initial"
@@ -274,6 +279,71 @@ func resolveImportMessages(ctx context.Context, tx *sql.Tx, restore bool, stats 
 		m.sourceMapping = &mapping
 	}
 	return resolved, validateImportMessages(resolved)
+}
+
+func archivedPKs(ctx context.Context, tx *sql.Tx) (map[int64]bool, error) {
+	rows, err := tx.QueryContext(ctx, `select source_pk from messages`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var pk int64
+		if err := rows.Scan(&pk); err != nil {
+			return nil, err
+		}
+		out[pk] = true
+	}
+	return out, rows.Err()
+}
+
+// bindKnownMessages assigns previously imported source rows their archived
+// identity, and marks those that still match the archive.
+func bindKnownMessages(ctx context.Context, tx *sql.Tx, stats ImportStats, messages []Message) error {
+	incoming := make(map[SourceMapping]*Message, len(messages))
+	for i := range messages {
+		m := &messages[i]
+		if m.SourceRowPK == 0 {
+			m.SourceRowPK = m.SourcePK
+		}
+		m.sourceChatJID, m.sourceSenderJID = m.ChatJID, m.SenderJID
+		discriminator, _ := eventDiscriminator(*m)
+		incoming[SourceMapping{stats.AccountIdentity, stats.SourceStoreIdentity, m.SourceRowPK, discriminator, "", ""}] = m
+	}
+	rows, err := tx.QueryContext(ctx, `select m.*, s.source_row_pk, s.discriminator, s.match_kind, coalesce(o.payload_json,'')
+from message_sources s
+join (select `+messageSelectColumns+` from messages) m on m.event_id=s.event_id
+left join source_observations o using(account_identity,source_store_identity,source_row_pk,discriminator)
+where s.account_identity=? and s.source_store_identity=?`, stats.AccountIdentity, stats.SourceStoreIdentity)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		mapping := SourceMapping{AccountIdentity: stats.AccountIdentity, SourceStoreIdentity: stats.SourceStoreIdentity}
+		var matchKind, observedPayload string
+		archived, err := scanMessage(rows, &mapping.SourceRowPK, &mapping.Discriminator, &matchKind, &observedPayload)
+		if err != nil {
+			return err
+		}
+		m, found := incoming[mapping]
+		if !found {
+			continue
+		}
+		mapping.EventID, mapping.MatchKind = archived.EventID, matchKind
+		m.sourceMapping = &mapping
+		m.SourcePK, m.EventID = archived.SourcePK, archived.EventID
+		m.ChatJID, m.SenderJID = archived.ChatJID, archived.SenderJID
+		incomingPayload, err := sourcePayload(*m)
+		if err != nil {
+			return err
+		}
+		if incomingPayload == observedPayload {
+			m.matchesArchive = slices.Equal(columnsExceptLastSeen(*m), columnsExceptLastSeen(archived))
+		}
+	}
+	return rows.Err()
 }
 
 // Only the mutable non-reaction type is ignored for an already mapped row.
@@ -313,9 +383,16 @@ func recordSource(ctx context.Context, tx *sql.Tx, m Message, now time.Time) err
 	if m.sourceMapping == nil {
 		return nil
 	}
-	mapping := *m.sourceMapping
-	// The canonical keys in this payload identify the event; raw provenance is
-	// explicit on the observation, including whether Desktop cleared the text.
+	payload, err := sourcePayload(m)
+	if err != nil {
+		return err
+	}
+	return insertObservation(ctx, tx, SourceObservation{*m.sourceMapping, payload, now})
+}
+
+// The canonical keys in this payload identify the event; raw provenance is
+// explicit on the observation, including whether Desktop cleared the text.
+func sourcePayload(m Message) (string, error) {
 	if m.sourceChatJID != "" {
 		m.ChatJID = m.sourceChatJID
 	}
@@ -324,16 +401,13 @@ func recordSource(ctx context.Context, tx *sql.Tx, m Message, now time.Time) err
 	}
 	payload, err := canonicalMessageJSON(m)
 	if err != nil {
-		return err
+		return "", err
 	}
 	observation, err := json.Marshal(struct {
 		Message        json.RawMessage `json:"message"`
 		SourceTextNull bool            `json:"source_text_null"`
 	}{json.RawMessage(payload), m.SourceTextNull})
-	if err != nil {
-		return err
-	}
-	return insertObservation(ctx, tx, SourceObservation{mapping, string(observation), now})
+	return string(observation), err
 }
 
 func insertMapping(ctx context.Context, tx *sql.Tx, m SourceMapping) error {
