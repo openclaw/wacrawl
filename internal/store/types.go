@@ -9,6 +9,7 @@ type ImportStats struct {
 	AccountIdentity     string    `json:"-"`
 	LegacyAccountIDs    []string  `json:"-"`
 	AdoptSource         bool      `json:"-"`
+	Full                bool      `json:"-"`
 	SourceSnapshotAt    time.Time `json:"-"`
 	SourceNewestMessage time.Time `json:"-"`
 	SourcePath          string    `json:"source_path"`

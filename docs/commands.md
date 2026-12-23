@@ -45,13 +45,16 @@ wacrawl --db /tmp/wacrawl.db sync
 ```bash
 wacrawl sync
 wacrawl sync --copy-media
+wacrawl import --full
 wacrawl import --adopt-source
 wacrawl import --restore
 ```
 
 Routine imports merge by stable archive event identity, with Desktop row identities scoped to their source store. When WhatsApp reuses a message row for a reaction or delete-for-everyone event, the original message remains intact and the new event receives its own stable archive identity. Rows absent from the current Desktop snapshot stay in the archive because absence alone is not a deletion signal. This preserves older history after WhatsApp evicts it locally.
 
-Every import reads the complete Desktop snapshot, so late messages and changes to old ones are always found. Messages that already match the archive only get a new `last_seen_at`; their content and search entries are not rewritten. Without `--copy-media`, messages whose copied media the archive keeps are still rewritten.
+Every import reads the complete Desktop snapshot, including late arrivals and changes to older messages. For a known source, an unchanged live message normally needs only a `last_seen_at` update. The importer checks the saved source observation, archived message and search entry before skipping a rewrite. A new login, missing store identity or copied media can require more work. With `--copy-media`, each run still checks the source files for late downloads.
+
+Use `wacrawl import --full` or `wacrawl sync --full` to bypass this shortcut and reprocess every message in the snapshot. This keeps the same account checks, retained history, revisions and deletion rules as a regular merge. It can be combined with `--copy-media`. The separate `--restore` option replaces history and cannot be combined with `--full`.
 
 The archive binds the canonical Desktop source and a separately hashed account-owned JID from `Axolotl.sqlite`. Logging out and back in can replace the CoreData store and reuse its row numbers. Routine imports accept a replacement store for the same verified account, preserving archive event identities and recording each store’s message origins. They retain unmatched historical messages and conservatively match overlapping events; ambiguous events remain distinct. Repeated logins use the same `--db`, so existing search commands cover the cumulative history. A different or unknown account still refuses the merge. A nonempty legacy archive without a verified account binding requires explicit `--adopt-source`. `--restore` intentionally replaces history; it is not a relogin recovery command. `--adopt-source` and `--restore` are mutually exclusive. Encrypted backup and restore retain source origins and account binding. All backup readers and writers must support schema 5 to preserve contact-link evidence; see [backup compatibility](backups.md).
 

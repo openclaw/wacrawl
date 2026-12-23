@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Match and write only new or changed messages during repeated imports, which makes syncing large archives much faster and uses less memory. Thanks @vladsh18.
+- Speed up repeated imports and reduce memory use by skipping unchanged message and search content. Use `import --full` to reprocess the entire Desktop snapshot while keeping older history. Thanks @vladsh18 (#175, #176).
 
 ## 0.5.6 - 2026-12-22
 

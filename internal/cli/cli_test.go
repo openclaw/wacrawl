@@ -39,6 +39,7 @@ func TestRunEndToEnd(t *testing.T) {
 		{"metadata", []string{"--json", "metadata"}, `"id": "wacrawl"`},
 		{"doctor", []string{"--db", dbPath, "--source", source, "doctor"}, "message_rows"},
 		{"import", []string{"--db", dbPath, "--source", source, "import"}, "messages=3"},
+		{"full import", []string{"--db", dbPath, "--source", source, "import", "--full"}, "mode=merge"},
 		{"import copy media", []string{"--db", dbPath, "--source", source, "import", "--copy-media"}, "media_copied=1"},
 		{"status", []string{"--db", dbPath, "status"}, "unread_messages=2"},
 		{"chats", []string{"--db", dbPath, "chats", "--limit", "5"}, "UNREAD"},
@@ -69,6 +70,9 @@ func TestRunImportMergesByDefaultAndRestoreReplaces(t *testing.T) {
 	createDesktopFixture(t, source)
 	dbPath := filepath.Join(t.TempDir(), "archive.db")
 	var stdout, stderr bytes.Buffer
+	if err := Run(ctx, []string{"--db", dbPath, "--source", source, "sync", "--full", "--restore"}, &stdout, &stderr); err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+		t.Fatalf("full/restore conflict = %v", err)
+	}
 	if err := Run(ctx, []string{"--db", dbPath, "--source", source, "import", "--restore", "--adopt-source"}, &stdout, &stderr); err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
 		t.Fatalf("restore/adopt conflict = %v", err)
 	}
@@ -111,8 +115,11 @@ func TestRunImportMergesByDefaultAndRestoreReplaces(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	if err := Run(ctx, []string{"--db", dbPath, "--source", source, "sync"}, &stdout, &stderr); err != nil {
-		t.Fatalf("merge sync: %v stderr=%s", err, stderr.String())
+	for _, command := range [][]string{{"sync"}, {"sync", "--full"}} {
+		args := append([]string{"--db", dbPath, "--source", source}, command...)
+		if err := Run(ctx, args, &stdout, &stderr); err != nil {
+			t.Fatalf("%v: %v stderr=%s", command, err, stderr.String())
+		}
 	}
 	st, err = store.Open(ctx, dbPath)
 	if err != nil {
@@ -125,7 +132,7 @@ func TestRunImportMergesByDefaultAndRestoreReplaces(t *testing.T) {
 	}
 	if status.Messages != 4 {
 		_ = st.Close()
-		t.Fatalf("default merge messages = %d", status.Messages)
+		t.Fatalf("merge messages = %d", status.Messages)
 	}
 	if err := st.Close(); err != nil {
 		t.Fatal(err)

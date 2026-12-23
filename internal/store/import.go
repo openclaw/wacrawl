@@ -193,17 +193,8 @@ last_seen_at=excluded.last_seen_at`,
 	if !restore && stats.SourceIdentity != "" {
 		mediaRoot = stats.MediaRoot
 	}
-	for _, m := range messages {
-		chatRemoved := !m.DeletedAt.IsZero()
-		if m.matchesArchive && !chatRemoved {
-			if _, err := tx.ExecContext(ctx, `update messages set last_seen_at=? where source_pk=?`, observedAt, m.SourcePK); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := upsertMessage(ctx, tx, m, now, mediaRoot); err != nil {
-			return err
-		}
+	if err := writeMessages(ctx, tx, messages, now, mediaRoot); err != nil {
+		return err
 	}
 	if snapshot != nil {
 		for _, revision := range snapshot.Revisions {

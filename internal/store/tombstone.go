@@ -173,12 +173,13 @@ func tombstoneSubordinates(ctx context.Context, tx *sql.Tx, observedAt time.Time
 		if err := rows.Err(); err != nil {
 			return err
 		}
-		for _, m := range messages {
+		for i := range messages {
+			m := &messages[i]
 			m.LastSeenAt = observedAt
 			m.sourceMapping = &SourceMapping{AccountIdentity: stats.AccountIdentity, SourceStoreIdentity: stats.SourceStoreIdentity}
-			if err := upsertMessage(ctx, tx, m, observedAt, ""); err != nil {
-				return err
-			}
+		}
+		if err := writeMessages(ctx, tx, messages, observedAt, ""); err != nil {
+			return err
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `update groups set

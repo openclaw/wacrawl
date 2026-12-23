@@ -2,6 +2,8 @@
 
 Running `wacrawl import` on a schedule (launchd, cron) keeps the archive fresh without thinking about it. On macOS 15.2 and newer, one platform behavior gets in the way: TCC's app-container protection.
 
+Use the default merge for scheduled runs. It checks the whole snapshot for changes and skips rewriting unchanged message content and search entries. For a one-off full pass that keeps retained history, use [`wacrawl import --full`](commands.md#import-and-sync).
+
 ## The prompt loop
 
 WhatsApp Desktop's data lives in another app's container:
