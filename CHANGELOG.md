@@ -2,7 +2,15 @@
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-22
+
+**Highlights:** Repeated Desktop imports skip rewriting unchanged messages, making an unchanged import 18× faster in a synthetic benchmark.
+
 - Speed up repeated imports and reduce memory use by skipping unchanged message and search content. Use `import --full` to reprocess the entire Desktop snapshot while keeping older history. Thanks @vladsh18 (#175, #176).
+
+  On an M3 Ultra with 350,000 synthetic messages and no attachments, unchanged imports fell from 191.8 s to 10.5 s at normal priority and from 461.3 s to 41.1 s in the background. Background peak memory dropped from about 2.9 GB to 0.96 GB. First imports at normal priority fell from 212.3 s to 64.6 s. These are [two-trial averages](https://github.com/openclaw/wacrawl/issues/175) compared with v0.5.6. Results vary by archive and system load.
+
+  Both `import --full` and `sync --full` force a complete merge and keep older history. Use `--restore` only when you want to replace that history.
 
 ## 0.5.6 - 2026-12-22
 
