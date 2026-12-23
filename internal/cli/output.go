@@ -41,7 +41,11 @@ func (a *app) print(value any) error {
 		return nil
 	case sqlQueryResult:
 		tw := tabwriter.NewWriter(a.stdout, 2, 4, 2, ' ', 0)
-		_, _ = fmt.Fprintln(tw, strings.Join(v.columns, "\t"))
+		headers := make([]string, 0, len(v.columns))
+		for _, col := range v.columns {
+			headers = append(headers, escapeLine(col))
+		}
+		_, _ = fmt.Fprintln(tw, strings.Join(headers, "\t"))
 		for _, row := range v.rows {
 			values := make([]string, 0, len(v.columns))
 			for _, col := range v.columns {
