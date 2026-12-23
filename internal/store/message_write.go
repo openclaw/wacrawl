@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/openclaw/wacrawl/internal/mediafile"
 )
 
 func insertRevision(ctx context.Context, tx *sql.Tx, r MessageRevision) error {
@@ -15,7 +17,55 @@ func insertRevision(ctx context.Context, tx *sql.Tx, r MessageRevision) error {
 	return err
 }
 
-func upsertMessage(ctx context.Context, tx *sql.Tx, m Message, observedAt time.Time, mediaRoot string) error {
+const insertMessageSQL = `insert into messages(
+source_pk,source_row_pk,event_id,chat_jid,chat_name,msg_id,sender_jid,sender_name,ts,from_me,text,
+raw_type,message_type,media_type,media_title,media_path,media_url,media_size,starred,
+deleted_at,deletion_source,deletion_reason,last_seen_at)
+values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+on conflict(source_pk) do update set `
+
+func writeMessages(ctx context.Context, tx *sql.Tx, messages []Message, now time.Time, mediaRoot string) error {
+	if len(messages) == 0 {
+		return nil
+	}
+	write, err := tx.PrepareContext(ctx, insertMessageSQL+`source_row_pk=excluded.source_row_pk, event_id=excluded.event_id, chat_jid=excluded.chat_jid,
+chat_name=excluded.chat_name, msg_id=excluded.msg_id, sender_jid=excluded.sender_jid,
+sender_name=excluded.sender_name, ts=excluded.ts, from_me=excluded.from_me, text=excluded.text,
+raw_type=excluded.raw_type, message_type=excluded.message_type, media_type=excluded.media_type,
+media_title=excluded.media_title, media_path=excluded.media_path, media_url=excluded.media_url,
+media_size=excluded.media_size, starred=excluded.starred, deleted_at=excluded.deleted_at,
+deletion_source=excluded.deletion_source, deletion_reason=excluded.deletion_reason,
+last_seen_at=excluded.last_seen_at`)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = write.Close() }()
+	// A plain UPDATE would stop advancing AUTOINCREMENT on conflicts, giving
+	// future messages different rowids (including in FTS) than a full merge.
+	seen, err := tx.PrepareContext(ctx, insertMessageSQL+"last_seen_at=excluded.last_seen_at")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = seen.Close() }()
+	for _, m := range messages {
+		// Parent removals can tombstone a previously identical message. Keep
+		// validating archive-owned media even when the path hasn't changed.
+		if m.matchesArchive && m.DeletedAt.IsZero() && (!m.SourceTextNull || !messageHasPayload(m)) &&
+			(mediaRoot == "" || m.MediaPath == "" || !mediafile.Within(mediaRoot, m.MediaPath)) {
+			lastSeen := normalizedTombstone(m.Tombstone, now).LastSeenAt
+			if _, err := seen.ExecContext(ctx, append(columnsExceptLastSeen(m), unix(lastSeen))...); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := upsertMessage(ctx, tx, write, m, now, mediaRoot); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func upsertMessage(ctx context.Context, tx *sql.Tx, stmt *sql.Stmt, m Message, observedAt time.Time, mediaRoot string) error {
 	sourcePayloadCleared := m.SourceTextNull && !m.SourceMediaPathRejected && m.RawType == 0 && m.MediaTitle == "" && m.MediaType == "" && m.MediaPath == "" && m.MediaURL == "" && m.DeletedAt.IsZero()
 	preserveExistingFTS := false
 	if m.EventID == "" {
@@ -78,22 +128,7 @@ func upsertMessage(ctx context.Context, tx *sql.Tx, m Message, observedAt time.T
 			}
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `insert into messages(
-source_pk,source_row_pk,event_id,chat_jid,chat_name,msg_id,sender_jid,sender_name,ts,from_me,text,
-raw_type,message_type,media_type,media_title,media_path,media_url,media_size,starred,
-deleted_at,deletion_source,deletion_reason,last_seen_at)
-values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-on conflict(source_pk) do update set source_row_pk=excluded.source_row_pk, event_id=excluded.event_id, chat_jid=excluded.chat_jid,
-chat_name=excluded.chat_name, msg_id=excluded.msg_id, sender_jid=excluded.sender_jid,
-sender_name=excluded.sender_name, ts=excluded.ts, from_me=excluded.from_me, text=excluded.text,
-raw_type=excluded.raw_type, message_type=excluded.message_type, media_type=excluded.media_type,
-media_title=excluded.media_title, media_path=excluded.media_path, media_url=excluded.media_url,
-media_size=excluded.media_size, starred=excluded.starred, deleted_at=excluded.deleted_at,
-deletion_source=excluded.deletion_source, deletion_reason=excluded.deletion_reason,
-last_seen_at=excluded.last_seen_at`,
-		m.SourcePK, m.SourceRowPK, m.EventID, m.ChatJID, m.ChatName, m.MessageID, m.SenderJID, m.SenderName, messageUnix(m), boolInt(m.FromMe), m.Text,
-		m.RawType, m.MessageType, m.MediaType, m.MediaTitle, m.MediaPath, m.MediaURL, m.MediaSize, boolInt(m.Starred),
-		nullableUnix(m.DeletedAt), nullableString(m.DeletionSource), nullableString(m.DeletionReason), unix(m.LastSeenAt)); err != nil {
+	if _, err := stmt.ExecContext(ctx, append(columnsExceptLastSeen(m), unix(m.LastSeenAt))...); err != nil {
 		return err
 	}
 	if !preserveExistingFTS {
@@ -102,11 +137,23 @@ last_seen_at=excluded.last_seen_at`,
 		}
 		if _, err := tx.ExecContext(ctx, `insert into messages_fts(rowid,text,chat,sender,media)
 values((select rowid from messages where source_pk=?),?,?,?,?)`, m.SourcePK,
-			strings.TrimSpace(m.Text+" "+m.MediaTitle), m.ChatName, m.SenderName, m.MediaType); err != nil {
+			searchText(m), m.ChatName, m.SenderName, m.MediaType); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func searchText(m Message) string {
+	return strings.TrimSpace(m.Text + " " + m.MediaTitle)
+}
+
+func columnsExceptLastSeen(m Message) []any {
+	return []any{
+		m.SourcePK, m.SourceRowPK, m.EventID, m.ChatJID, m.ChatName, m.MessageID, m.SenderJID, m.SenderName, messageUnix(m), boolInt(m.FromMe), m.Text,
+		m.RawType, m.MessageType, m.MediaType, m.MediaTitle, m.MediaPath, m.MediaURL, m.MediaSize, boolInt(m.Starred),
+		nullableUnix(m.DeletedAt), nullableString(m.DeletionSource), nullableString(m.DeletionReason),
+	}
 }
 
 func messageHasPayload(message Message) bool {

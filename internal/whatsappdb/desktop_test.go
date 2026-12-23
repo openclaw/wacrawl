@@ -16,6 +16,13 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+func TestFullMergeRejectsRestoreBeforeOpeningSource(t *testing.T) {
+	opts := ImportOptions{SourcePath: t.TempDir(), Restore: true, Full: true}
+	if _, err := ImportWithOptions(t.Context(), nil, opts); err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+		t.Fatalf("full and restore: %v", err)
+	}
+}
+
 func TestImportDesktopCoreDataShape(t *testing.T) {
 	ctx := context.Background()
 	source := t.TempDir()
@@ -1118,6 +1125,20 @@ insert into ZWAMESSAGE values (5, 2, 1, 2, 'missing-media', 0, 700000004, 'missi
 	wantMissing := filepath.Join(source, "Message", "Media", "123@g.us", "a", "missing.jpg")
 	if missingPath != wantMissing {
 		t.Fatalf("missing media path = %q, want original %q", missingPath, wantMissing)
+	}
+	// The download finishes without any change in the Desktop database.
+	if err := os.WriteFile(wantMissing, []byte("arrived"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportWithOptions(ctx, archive, ImportOptions{SourcePath: source, CopyMedia: true}); err != nil {
+		t.Fatal(err)
+	}
+	late, err := archive.MessageBySourcePK(ctx, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := auditMediaObjectPath(filepath.Join(filepath.Dir(archivePath), "media"), []byte("arrived")); late.MediaPath != want {
+		t.Fatalf("late download path = %q, want %q", late.MediaPath, want)
 	}
 }
 

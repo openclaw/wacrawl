@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Speed up repeated imports and reduce memory use by skipping unchanged message and search content. Use `import --full` to reprocess the entire Desktop snapshot while keeping older history. Thanks @vladsh18 (#175, #176).
+
 ## 0.5.6 - 2026-12-22
 
 **Highlights:** Prevent data loss when an empty import source or backup option would replace your entire local message history.

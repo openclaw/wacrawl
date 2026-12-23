@@ -27,9 +27,20 @@ type Data struct {
 type ImportOptions struct {
 	SourcePath  string
 	CopyMedia   bool
+	Full        bool
 	MediaRoot   string
 	Restore     bool
 	AdoptSource bool
+}
+
+func (o ImportOptions) Validate() error {
+	if o.Restore && o.Full {
+		return errors.New("--restore and --full are mutually exclusive")
+	}
+	if o.Restore && o.AdoptSource {
+		return errors.New("--restore and --adopt-source are mutually exclusive")
+	}
+	return nil
 }
 
 func Extract(ctx context.Context, snap Snapshot) (Data, error) {
@@ -75,12 +86,18 @@ func Import(ctx context.Context, st *store.Store, path string) (store.ImportStat
 }
 
 func ImportWithOptions(ctx context.Context, st *store.Store, opts ImportOptions) (store.ImportStats, error) {
+	if err := opts.Validate(); err != nil {
+		return store.ImportStats{}, err
+	}
 	sourcePath := defaultedPath(opts.SourcePath)
 	sourceIdentity, err := canonicalSourcePath(sourcePath)
 	if err != nil {
 		return store.ImportStats{}, err
 	}
-	stats := store.ImportStats{SourcePath: sourcePath, SourceIdentity: sourceIdentity, AdoptSource: opts.AdoptSource, DBPath: st.Path(), StartedAt: time.Now().UTC()}
+	stats := store.ImportStats{
+		SourcePath: sourcePath, SourceIdentity: sourceIdentity, DBPath: st.Path(),
+		AdoptSource: opts.AdoptSource, Full: opts.Full, StartedAt: time.Now().UTC(),
+	}
 	sourcePath = sourceIdentity
 	stats.SourceSnapshotAt = stats.StartedAt
 	snap, err := SnapshotPath(sourcePath)
@@ -111,8 +128,11 @@ func ImportWithOptions(ctx context.Context, st *store.Store, opts ImportOptions)
 	if opts.Restore {
 		stats.Mode = "restore"
 	}
-	if err := st.ValidateImport(ctx, stats, data.Messages, opts.Restore, data.Contacts...); err != nil {
-		return stats, err
+	// The import validates again; check first so a rejected source copies no media.
+	if opts.CopyMedia {
+		if err := st.ValidateImport(ctx, stats, data.Messages, opts.Restore, data.Contacts...); err != nil {
+			return stats, err
+		}
 	}
 	mediaRoot := opts.MediaRoot
 	if strings.TrimSpace(mediaRoot) == "" {

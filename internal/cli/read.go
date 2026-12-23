@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 
 	"github.com/openclaw/wacrawl/internal/store"
 	"github.com/openclaw/wacrawl/internal/whatsappdb"
@@ -19,6 +18,7 @@ func (a *app) addReadCommands(ctx context.Context, root *command) {
 		})
 		cmd.StringVar(&a.source, "source", "", "")
 		cmd.BoolVar(&opts.CopyMedia, "copy-media", false, "")
+		cmd.BoolVar(&opts.Full, "full", false, "")
 		cmd.BoolVar(&opts.Restore, "restore", false, "")
 		cmd.BoolVar(&opts.AdoptSource, "adopt-source", false, "")
 	}
@@ -56,10 +56,15 @@ func (a *app) runDoctor(ctx context.Context) error {
 }
 
 func (a *app) runImport(ctx context.Context, opts whatsappdb.ImportOptions) error {
-	if opts.Restore && opts.AdoptSource {
-		return usageErr(errors.New("--restore and --adopt-source are mutually exclusive"))
+	if err := opts.Validate(); err != nil {
+		return usageErr(err)
 	}
 	return a.withStore(ctx, func(st *store.Store) error {
+		// Only this command owns the connection until close. Keep temporary
+		// statement journals off disk here, leaving large backup sorts alone.
+		if _, err := st.DB().ExecContext(ctx, "pragma temp_store=MEMORY"); err != nil {
+			return err
+		}
 		stats, err := whatsappdb.ImportWithOptions(ctx, st, opts)
 		if err != nil {
 			return err

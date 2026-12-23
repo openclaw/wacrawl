@@ -9,6 +9,7 @@ type ImportStats struct {
 	AccountIdentity     string    `json:"-"`
 	LegacyAccountIDs    []string  `json:"-"`
 	AdoptSource         bool      `json:"-"`
+	Full                bool      `json:"-"`
 	SourceSnapshotAt    time.Time `json:"-"`
 	SourceNewestMessage time.Time `json:"-"`
 	SourcePath          string    `json:"source_path"`
@@ -136,6 +137,7 @@ type Message struct {
 	// Rejected optional cache paths are not evidence of a cleared source payload.
 	SourceMediaPathRejected bool `json:"-"`
 	mediaContentChanged     bool
+	matchesArchive          bool
 	sourceMapping           *SourceMapping
 	sourceChatJID           string
 	sourceSenderJID         string
