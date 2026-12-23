@@ -28,20 +28,24 @@ func (a *app) print(value any) error {
 		tw := tabwriter.NewWriter(a.stdout, 2, 4, 2, ' ', 0)
 		_, _ = fmt.Fprintln(tw, "LAST\tKIND\tUNREAD\tMESSAGES\tJID\tNAME")
 		for _, c := range v {
-			_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%s\t%s\n", formatTime(c.LastMessageAt), c.Kind, c.UnreadCount, c.MessageCount, c.JID, c.Name)
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%s\t%s\n", formatTime(c.LastMessageAt), escapeLine(c.Kind), c.UnreadCount, c.MessageCount, escapeLine(c.JID), escapeLine(c.Name))
 		}
 		return tw.Flush()
 	case []store.Message:
 		for _, m := range v {
 			body := firstNonEmpty(m.Snippet, m.Text, m.MediaTitle, m.MessageType)
-			if _, err := fmt.Fprintf(a.stdout, "[%s] %s / %s / %s\n%s\n\n", formatTime(m.Timestamp), m.ChatName, firstNonEmpty(m.SenderName, m.SenderJID), m.MessageID, body); err != nil {
+			if _, err := fmt.Fprintf(a.stdout, "[%s] %s / %s / %s\n%s\n\n", formatTime(m.Timestamp), escapeLine(m.ChatName), escapeLine(firstNonEmpty(m.SenderName, m.SenderJID)), escapeLine(m.MessageID), escapeText(body)); err != nil {
 				return err
 			}
 		}
 		return nil
 	case sqlQueryResult:
 		tw := tabwriter.NewWriter(a.stdout, 2, 4, 2, ' ', 0)
-		_, _ = fmt.Fprintln(tw, strings.Join(v.columns, "\t"))
+		headers := make([]string, 0, len(v.columns))
+		for _, col := range v.columns {
+			headers = append(headers, escapeLine(col))
+		}
+		_, _ = fmt.Fprintln(tw, strings.Join(headers, "\t"))
 		for _, row := range v.rows {
 			values := make([]string, 0, len(v.columns))
 			for _, col := range v.columns {
@@ -78,7 +82,12 @@ func (a *app) print(value any) error {
 		_, err := fmt.Fprintf(a.stdout, "encrypted=%t\nshards=%d\nmessages=%d\nmedia_files=%d\nexported=%s\n", v.Encrypted, len(v.Shards), v.Counts.Messages, len(v.Files), formatTime(v.Exported))
 		return err
 	default:
-		return a.printJSON(value)
+		data, err := json.MarshalIndent(value, "", "  ")
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(a.stdout, escapeText(string(data)))
+		return err
 	}
 }
 

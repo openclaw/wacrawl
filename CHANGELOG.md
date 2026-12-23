@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Text output: show control characters in names and messages as codes and keep labels on one line.
+
 ## 0.6.0 - 2026-12-22
 
 **Highlights:** Repeated Desktop imports skip rewriting unchanged messages, making an unchanged import 18× faster in a synthetic benchmark.

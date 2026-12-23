@@ -235,4 +235,6 @@ Concurrent commands can share an archive. Opening a current archive skips migrat
 | `--json` | Emit JSON instead of human-readable output |
 | `--version` | Print the CLI version |
 
+Text output shows control characters in names and messages as codes such as `\u001b`. Names stay on one line, while message bodies keep tabs and line breaks. Use `--json` for the original values.
+
 Run `wacrawl --help`, `wacrawl help <command>`, or `wacrawl backup help <command>` for the flags compiled into the installed binary.

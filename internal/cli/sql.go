@@ -288,5 +288,5 @@ func formatSQLValue(value any) string {
 	text = strings.ReplaceAll(text, "\t", " ")
 	text = strings.ReplaceAll(text, "\r", " ")
 	text = strings.ReplaceAll(text, "\n", " ")
-	return text
+	return escapeLine(text)
 }
