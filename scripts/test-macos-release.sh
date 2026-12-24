@@ -15,7 +15,7 @@ done
 unified="$root/.github/workflows/release-unified.yml"
 [[ -f "$unified" ]] || fail "unified release workflow is missing"
 [[ ! -e "$root/.github/workflows/release.yml" ]] || fail "legacy release workflow still exists"
-grep -F 'uses: openclaw/release-workflows/.github/workflows/release-go-cli.yml@v1' "$unified" >/dev/null
+grep -E '^[[:space:]]*uses:[[:space:]]+openclaw/release-workflows/\.github/workflows/release-go-cli\.yml@[0-9a-f]{40}([[:space:]]+#.*)?[[:space:]]*$' "$unified" >/dev/null
 grep -F 'homebrew-tap: openclaw/homebrew-tap' "$unified" >/dev/null
 grep -F 'homebrew-formula: wacrawl' "$unified" >/dev/null
 grep -F "archive-files: '[\"CHANGELOG.md\",\"LICENSE\",\"README.md\"]'" "$unified" >/dev/null
