@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in Desktop sync with `--incremental`. Read newly inserted messages and revisit 1,000 prior rows. Older changes can wait until the next full scan.
+
 - Text output: show control characters in names and messages as codes and keep labels on one line.
 
 ## 0.6.0 - 2026-12-22

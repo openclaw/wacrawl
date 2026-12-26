@@ -50,7 +50,7 @@ func readContacts(ctx context.Context, path string) ([]store.Contact, map[string
 	return contacts, names, rows.Err()
 }
 
-func readChats(ctx context.Context, path, sourceRoot string, names map[string]string) (Data, error) {
+func readChats(ctx context.Context, path, sourceRoot string, names map[string]string, floor int64) (Data, error) {
 	db, closeFn, err := openReadOnly(path)
 	if err != nil {
 		return Data{}, err
@@ -73,7 +73,7 @@ func readChats(ctx context.Context, path, sourceRoot string, names map[string]st
 	if err != nil {
 		return Data{}, err
 	}
-	messages, mediaCount, err := readMessageRows(ctx, db, sourceRoot, names)
+	messages, mediaCount, err := readMessageRows(ctx, db, sourceRoot, names, floor)
 	if err != nil {
 		return Data{}, err
 	}
@@ -266,7 +266,7 @@ func mergeParticipantRows(existing, candidate store.GroupParticipant) store.Grou
 	return merged
 }
 
-func readMessageRows(ctx context.Context, db *sql.DB, sourceRoot string, names map[string]string) ([]store.Message, int, error) {
+func readMessageRows(ctx context.Context, db *sql.DB, sourceRoot string, names map[string]string, floor int64) ([]store.Message, int, error) {
 	rows, err := db.QueryContext(ctx, `
 select m.Z_PK, coalesce(c.ZCONTACTJID,''), coalesce(c.ZPARTNERNAME,''), coalesce(m.ZSTANZAID,''), coalesce(m.ZISFROMME,0), m.ZMESSAGEDATE,
        m.ZTEXT, coalesce(m.ZMESSAGETYPE,0), coalesce(m.ZSTARRED,0), coalesce(m.ZFROMJID,''), coalesce(m.ZTOJID,''), coalesce(m.ZPUSHNAME,''),
@@ -276,7 +276,8 @@ from ZWAMESSAGE m
 left join ZWACHATSESSION c on c.Z_PK=m.ZCHATSESSION
 left join ZWAGROUPMEMBER gm on gm.Z_PK=m.ZGROUPMEMBER
 left join ZWAMEDIAITEM mi on mi.Z_PK=coalesce(nullif(m.ZMEDIAITEM, 0), (select mi2.Z_PK from ZWAMEDIAITEM mi2 where mi2.ZMESSAGE=m.Z_PK order by mi2.Z_PK limit 1))
-order by m.ZMESSAGEDATE asc, m.Z_PK asc`)
+where m.Z_PK >= ?
+order by m.ZMESSAGEDATE asc, m.Z_PK asc`, floor)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -136,11 +136,12 @@ Examples:
 		_, _ = fmt.Fprintf(w, `Snapshot WhatsApp Desktop SQLite data into the archive.
 
 Usage:
-  wacrawl %s [--source PATH] [--copy-media] [--full] [--adopt-source] [--restore]
+  wacrawl %s [--source PATH] [--copy-media] [--incremental] [--full] [--adopt-source] [--restore]
 
 Flags:
   --source PATH   WhatsApp Desktop source path.
   --copy-media    Copy referenced media files into media/ next to the archive DB.
+  --incremental   Read new rows and revisit 1000 recent rows. Older changes can lag up to the next daily scan.
   --full          Reprocess every source message and search entry. Retains history.
   --adopt-source  Bind and merge; requires a verified source account identity.
   --restore       Exactly replace archive rows instead of merging.

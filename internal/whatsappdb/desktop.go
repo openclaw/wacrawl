@@ -3,6 +3,7 @@ package whatsappdb
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,6 +28,7 @@ type Data struct {
 type ImportOptions struct {
 	SourcePath  string
 	CopyMedia   bool
+	Incremental bool
 	Full        bool
 	MediaRoot   string
 	Restore     bool
@@ -34,6 +36,9 @@ type ImportOptions struct {
 }
 
 func (o ImportOptions) Validate() error {
+	if o.Incremental && (o.Restore || o.AdoptSource || o.Full) {
+		return errors.New("--incremental cannot be combined with --restore, --adopt-source or --full")
+	}
 	if o.Restore && o.Full {
 		return errors.New("--restore and --full are mutually exclusive")
 	}
@@ -44,12 +49,16 @@ func (o ImportOptions) Validate() error {
 }
 
 func Extract(ctx context.Context, snap Snapshot) (Data, error) {
+	return extractWindow(ctx, snap, math.MinInt64)
+}
+
+func extractWindow(ctx context.Context, snap Snapshot, floor int64) (Data, error) {
 	contacts, names, err := readContacts(ctx, filepath.Join(snap.Root, contactsDBName))
 	if err != nil {
 		return Data{}, err
 	}
 	chatDBPath := filepath.Join(snap.Root, chatDBName)
-	data, err := readChats(ctx, chatDBPath, snap.SourcePath, names)
+	data, err := readChats(ctx, chatDBPath, snap.SourcePath, names, floor)
 	if err != nil {
 		return Data{}, err
 	}
@@ -105,7 +114,7 @@ func ImportWithOptions(ctx context.Context, st *store.Store, opts ImportOptions)
 		return stats, err
 	}
 	defer func() { _ = os.RemoveAll(snap.Root) }()
-	data, err := Extract(ctx, snap)
+	data, err := extractForImport(ctx, st, snap, opts, &stats)
 	if err != nil {
 		return stats, err
 	}
@@ -116,7 +125,10 @@ func ImportWithOptions(ctx context.Context, st *store.Store, opts ImportOptions)
 	stats.Contacts = len(data.Contacts)
 	stats.Groups = len(data.Groups)
 	stats.Participants = len(data.Participants)
-	stats.Messages = len(data.Messages)
+	stats.MessagesRead = len(data.Messages)
+	if !stats.Incremental {
+		stats.Messages = len(data.Messages)
+	}
 	for _, message := range data.Messages {
 		if message.Timestamp.After(stats.SourceNewestMessage) {
 			stats.SourceNewestMessage = message.Timestamp

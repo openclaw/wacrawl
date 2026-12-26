@@ -3,6 +3,10 @@ package store
 import "time"
 
 type ImportStats struct {
+	BaseSnapshot        time.Time `json:"-"`
+	Checkpoint          string    `json:"-"`
+	Incremental         bool      `json:"incremental,omitempty"`
+	MessagesRead        int       `json:"messages_read,omitempty"`
 	Mode                string    `json:"mode"`
 	SourceIdentity      string    `json:"-"`
 	SourceStoreIdentity string    `json:"-"`

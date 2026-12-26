@@ -63,6 +63,17 @@ func (s *Store) importAll(ctx context.Context, restore bool, stats ImportStats, 
 		return err
 	}
 	defer rollback(tx)
+	// The window was selected before this transaction. A competing import
+	// could have restored or rebound the archive while we read the source.
+	if stats.Incremental {
+		base, err := syncStateValue(ctx, tx, "source_snapshot_at")
+		if err != nil {
+			return err
+		}
+		if base == "" || base != formatSyncTime(stats.BaseSnapshot) {
+			return fmt.Errorf("archive changed during incremental extraction; retry sync")
+		}
+	}
 	mergeSource, err := validateImportSource(ctx, tx, restore, stats, messages)
 	if err != nil {
 		return err
@@ -214,6 +225,7 @@ last_seen_at=excluded.last_seen_at`,
 		return err
 	}
 	state := map[string]string{
+		"desktop_cursor_v1":     stats.Checkpoint,
 		"last_import_at":        now.Format(time.RFC3339Nano),
 		"source_path":           stats.SourcePath,
 		"import_mode":           stats.Mode,

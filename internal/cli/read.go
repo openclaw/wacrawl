@@ -18,6 +18,7 @@ func (a *app) addReadCommands(ctx context.Context, root *command) {
 		})
 		cmd.StringVar(&a.source, "source", "", "")
 		cmd.BoolVar(&opts.CopyMedia, "copy-media", false, "")
+		cmd.BoolVar(&opts.Incremental, "incremental", false, "")
 		cmd.BoolVar(&opts.Full, "full", false, "")
 		cmd.BoolVar(&opts.Restore, "restore", false, "")
 		cmd.BoolVar(&opts.AdoptSource, "adopt-source", false, "")

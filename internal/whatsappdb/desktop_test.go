@@ -1529,7 +1529,7 @@ func TestCanonicalSourcePath(t *testing.T) {
 	}
 }
 
-func createFixtureDBs(t *testing.T, dir string) {
+func createFixtureDBs(t testing.TB, dir string) {
 	t.Helper()
 	chat, err := sql.Open("sqlite", filepath.Join(dir, chatDBName))
 	if err != nil {
@@ -1576,7 +1576,7 @@ insert into ZWAZMDACCOUNT values (1, 'fixture-owner@s.whatsapp.net', 'fixture-ow
 `)
 }
 
-func mustExec(t *testing.T, db *sql.DB, query string) {
+func mustExec(t testing.TB, db *sql.DB, query string) {
 	t.Helper()
 	if _, err := db.Exec(query); err != nil {
 		t.Fatal(err)
