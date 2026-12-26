@@ -113,27 +113,28 @@ type GroupParticipant struct {
 
 type Message struct {
 	Tombstone
-	SourcePK       int64     `json:"source_pk"`
-	SourceRowPK    int64     `json:"source_row_pk"`
-	EventID        string    `json:"event_id"`
-	ChatJID        string    `json:"chat_jid"`
-	ChatName       string    `json:"chat_name,omitempty"`
-	MessageID      string    `json:"message_id"`
-	SenderJID      string    `json:"sender_jid,omitempty"`
-	SenderName     string    `json:"sender_name,omitempty"`
-	Timestamp      time.Time `json:"timestamp"`
-	FromMe         bool      `json:"from_me"`
-	Text           string    `json:"text,omitempty"`
-	RawType        int       `json:"raw_type"`
-	MessageType    string    `json:"message_type,omitempty"`
-	MediaType      string    `json:"media_type,omitempty"`
-	MediaTitle     string    `json:"media_title,omitempty"`
-	MediaPath      string    `json:"media_path,omitempty"`
-	MediaURL       string    `json:"media_url,omitempty"`
-	MediaSize      int64     `json:"media_size,omitempty"`
-	Starred        bool      `json:"starred,omitempty"`
-	Snippet        string    `json:"snippet,omitempty"`
-	SourceTextNull bool      `json:"-"`
+	SourcePK         int64     `json:"source_pk"`
+	SourceRowPK      int64     `json:"source_row_pk"`
+	EventID          string    `json:"event_id"`
+	ChatJID          string    `json:"chat_jid"`
+	ChatName         string    `json:"chat_name,omitempty"`
+	MessageID        string    `json:"message_id"`
+	ReplyToMessageID string    `json:"reply_to_message_id,omitempty"`
+	SenderJID        string    `json:"sender_jid,omitempty"`
+	SenderName       string    `json:"sender_name,omitempty"`
+	Timestamp        time.Time `json:"timestamp"`
+	FromMe           bool      `json:"from_me"`
+	Text             string    `json:"text,omitempty"`
+	RawType          int       `json:"raw_type"`
+	MessageType      string    `json:"message_type,omitempty"`
+	MediaType        string    `json:"media_type,omitempty"`
+	MediaTitle       string    `json:"media_title,omitempty"`
+	MediaPath        string    `json:"media_path,omitempty"`
+	MediaURL         string    `json:"media_url,omitempty"`
+	MediaSize        int64     `json:"media_size,omitempty"`
+	Starred          bool      `json:"starred,omitempty"`
+	Snippet          string    `json:"snippet,omitempty"`
+	SourceTextNull   bool      `json:"-"`
 	// Rejected optional cache paths are not evidence of a cleared source payload.
 	SourceMediaPathRejected bool `json:"-"`
 	mediaContentChanged     bool

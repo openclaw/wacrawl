@@ -69,6 +69,7 @@ create table if not exists messages (
 	chat_jid text not null,
 	chat_name text,
 	msg_id text not null,
+	reply_to_msg_id text,
 	sender_jid text,
 	sender_name text,
 	ts integer not null,

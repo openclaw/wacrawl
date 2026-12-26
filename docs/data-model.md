@@ -31,6 +31,63 @@ Axolotl.sqlite: ZWAZMDACCOUNT (account identity only)
 - Media joins through both `ZWAMESSAGE.ZMEDIAITEM` and `ZWAMEDIAITEM.ZMESSAGE`.
 - WhatsApp's search database uses its own `wa_tokenizer`; `wacrawl` builds a portable SQLite FTS5 index instead.
 
+## Quoted replies (schema 6)
+
+Opening a database with this build upgrades the archive in place. Use an isolated
+archive while testing. Older binaries reject schema 6. Use schema-6 builds at
+both ends of encrypted backup transfers so older readers cannot silently drop
+the optional JSON field `reply_to_message_id`. Run a complete Desktop merge
+once after upgrading to populate historical links. The first ordinary merge processes all available messages.
+
+Desktop stores the quoted stanza ID in top-level protobuf field 5 of
+`ZWAMEDIAITEM.ZMETADATA`, including for text replies. See the [macOS field
+analysis](https://snehankekre.com/posts/whatsapp-for-mac-internals/) and
+[iLEAPP parser](https://github.com/abrignoni/iLEAPP/blob/main/scripts/artifacts/whatsApp.py).
+The importer saves only the ID in `messages.reply_to_msg_id`. Unsupported,
+absent, oversized (>1 MiB) or malformed blobs contribute no new link. A
+subsequent observation without an ID preserves a previously known link.
+The original quoted body is never copied from metadata. An edited parent
+therefore displays its current archived text, which can differ from what the
+sender saw. A null link is insufficient evidence to classify a message as
+a standalone turn.
+
+The `message_replies` view resolves each live non-reaction reply to at most
+one non-reaction event in the same canonical chat. The original may be
+outside the requested reply window. Missing, deleted, and ambiguous matches
+retain their status with null parent fields. A later import can resolve a
+missing parent automatically. Join on event IDs to avoid a duplicate stanza
+ID multiplying rows. This example assumes a bound chat and UTC time bounds.
+
+```sql
+select datetime(link.reply_ts,'unixepoch') as reply_utc,
+       child.from_me, child.text as reply, link.resolution,
+       datetime(link.parent_ts,'unixepoch') as original_utc,
+       parent.from_me as original_from_me, parent.text as original,
+       parent.media_type, parent.media_title
+from message_replies link
+join messages child on child.event_id=link.event_id
+left join messages parent on parent.event_id=link.parent_event_id
+where link.chat_jid=? and link.reply_ts>=? and link.reply_ts<?
+order by link.reply_ts, child.rowid;
+```
+
+### Reaction events
+
+The `message_reactions` view exposes each archived type-14 event with its
+own timestamp and author. Desktop supplies the target through the media title.
+The importer can fall back to that title as message text. The view returns
+NULL for this fallback and empty text. A reaction row records an observation,
+so the result can include earlier reactions that have since changed.
+
+```sql
+select datetime(reaction_ts,'unixepoch') as reacted_utc, from_me, sender_name,
+       reaction_text, resolution, parent_event_id,
+       datetime(parent_ts,'unixepoch') as original_utc
+from message_reactions
+where chat_jid=? and reaction_ts>=? and reaction_ts<?
+order by reaction_ts,event_id;
+```
+
 ## Contact-link evidence (schema 5)
 
 `contacts.lid_evidence` stores a typed JSON array of distinct raw `lid`, optional `source_store_identity`, and `first_observed_at` values. The key is the raw LID and source store; bare and full `@lid` forms remain separate source observations but normalize to one graph edge. Observation times describe archive ingestion, never upstream edits. Account scope comes from the archive binding. Routine imports merge this collection and retain the first observation of each raw/store pair.

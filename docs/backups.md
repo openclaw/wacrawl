@@ -116,6 +116,11 @@ Keep a recovery copy of each `~/.wacrawl/age.key` in a password manager. Never c
 
 ## Upgrading archive and backup readers
 
+Schema 6 adds optional reply IDs. Opening an archive with this build upgrades
+it in place, including for read commands. Back up the archive and media first.
+Older releases through v0.6.0 reject the upgraded database and can silently
+discard reply IDs in a backup transfer. Upgrade every reader and writer together.
+
 v0.4.0 uses archive schema 5 and upgrades an existing schema-3 or schema-4 archive when it opens the database, including for a read command. Older schema-3 builds (through v0.3.13) cannot reopen the upgraded archive. New backups also contain source-provenance tables that schema-3 backup readers reject. Experimental schema-4 backup readers silently ignore the new contact-link evidence field and can discard conflict history on restore or re-export. They must also be upgraded before reading or writing schema-5 backups. SQLite version checks reject newer databases, but the existing backup format has no minimum-reader negotiation; do not rely on a backup error to protect mixed-version use. This is a reader-version requirement, not a decryption failure.
 
 Before upgrading:

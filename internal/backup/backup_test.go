@@ -42,6 +42,7 @@ func TestEncryptedBackupPushPull(t *testing.T) {
 	if err := os.WriteFile(mediaPath, []byte("private media bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	data.Messages[0].ReplyToMessageID = "unavailable-parent"
 	data.Messages[0].MediaType = "image"
 	data.Messages[0].MediaPath = mediaPath
 	if err := source.ImportSnapshot(ctx, data, "/fixture", now); err != nil {
@@ -121,7 +122,7 @@ func TestEncryptedBackupPushPull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(results) != 1 || results[0].Text != "edited launch text" {
+	if len(results) != 1 || results[0].Text != "edited launch text" || results[0].ReplyToMessageID != "unavailable-parent" {
 		t.Fatalf("restore search mismatch: %+v", results)
 	}
 	restoredStatus, err := restored.Status(ctx)

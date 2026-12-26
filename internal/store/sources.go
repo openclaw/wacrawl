@@ -420,6 +420,9 @@ func observableMessageJSON(m Message) (string, error) {
 	m.SourcePK = 0
 	m.SourceRowPK = 0
 	m.ChatName = ""
+	// Backfilling quote metadata is not a user edit. Keep the original ID
+	// in canonical revisions and raw observations for actual edits.
+	m.ReplyToMessageID = ""
 	m.SenderName = ""
 	m.MediaPath = ""
 	// Older imports swapped these derived labels. Compare their corrected

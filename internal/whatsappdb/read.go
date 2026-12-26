@@ -267,16 +267,26 @@ func mergeParticipantRows(existing, candidate store.GroupParticipant) store.Grou
 }
 
 func readMessageRows(ctx context.Context, db *sql.DB, sourceRoot string, names map[string]string) ([]store.Message, int, error) {
-	rows, err := db.QueryContext(ctx, `
+	hasMetadata, err := hasReplyMetadata(ctx, db)
+	if err != nil {
+		return nil, 0, err
+	}
+	const fields = `
 select m.Z_PK, coalesce(c.ZCONTACTJID,''), coalesce(c.ZPARTNERNAME,''), coalesce(m.ZSTANZAID,''), coalesce(m.ZISFROMME,0), m.ZMESSAGEDATE,
        m.ZTEXT, coalesce(m.ZMESSAGETYPE,0), coalesce(m.ZSTARRED,0), coalesce(m.ZFROMJID,''), coalesce(m.ZTOJID,''), coalesce(m.ZPUSHNAME,''),
        coalesce(gm.ZMEMBERJID,''), coalesce(gm.ZCONTACTNAME,''), coalesce(gm.ZFIRSTNAME,''),
-       coalesce(mi.ZMEDIALOCALPATH,''), coalesce(mi.ZMEDIAURL,''), coalesce(mi.ZTITLE,''), coalesce(mi.ZVCARDNAME,''), coalesce(mi.ZFILESIZE,0)
+       coalesce(mi.ZMEDIALOCALPATH,''), coalesce(mi.ZMEDIAURL,''), coalesce(mi.ZTITLE,''), coalesce(mi.ZVCARDNAME,''), coalesce(mi.ZFILESIZE,0), `
+	const joins = `
 from ZWAMESSAGE m
 left join ZWACHATSESSION c on c.Z_PK=m.ZCHATSESSION
 left join ZWAGROUPMEMBER gm on gm.Z_PK=m.ZGROUPMEMBER
 left join ZWAMEDIAITEM mi on mi.Z_PK=coalesce(nullif(m.ZMEDIAITEM, 0), (select mi2.Z_PK from ZWAMEDIAITEM mi2 where mi2.ZMESSAGE=m.Z_PK order by mi2.Z_PK limit 1))
-order by m.ZMESSAGEDATE asc, m.Z_PK asc`)
+order by m.ZMESSAGEDATE asc, m.Z_PK asc`
+	query := fields + "null" + joins
+	if hasMetadata {
+		query = fields + "case when typeof(mi.ZMETADATA)='blob' and length(mi.ZMETADATA)<=1048576 then mi.ZMETADATA end" + joins
+	}
+	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -288,13 +298,17 @@ order by m.ZMESSAGEDATE asc, m.Z_PK asc`)
 		var msgDate sql.NullFloat64
 		var text sql.NullString
 		var fromMe, starred int
+		var blob []byte
 		var fromJID, toJID, pushName, memberJID, memberName, memberFirst, mediaPath, mediaURL, mediaTitle, vcardName string
-		if err := rows.Scan(&m.SourcePK, &m.ChatJID, &m.ChatName, &m.MessageID, &fromMe, &msgDate, &text, &m.RawType, &starred, &fromJID, &toJID, &pushName, &memberJID, &memberName, &memberFirst, &mediaPath, &mediaURL, &mediaTitle, &vcardName, &m.MediaSize); err != nil {
+		if err := rows.Scan(&m.SourcePK, &m.ChatJID, &m.ChatName, &m.MessageID, &fromMe, &msgDate, &text, &m.RawType, &starred, &fromJID, &toJID, &pushName, &memberJID, &memberName, &memberFirst, &mediaPath, &mediaURL, &mediaTitle, &vcardName, &m.MediaSize, &blob); err != nil {
 			return nil, 0, err
 		}
 		m.SourceRowPK = m.SourcePK
 		if m.ChatJID == "" || m.MessageID == "" {
 			continue
+		}
+		if m.RawType != 14 {
+			m.ReplyToMessageID = quotedStanzaID(blob)
 		}
 		m.Timestamp = appleNullTime(msgDate)
 		m.Text = text.String
