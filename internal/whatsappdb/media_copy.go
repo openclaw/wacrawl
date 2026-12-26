@@ -106,6 +106,22 @@ func copyMediaFile(sourceRoot, src, mediaRoot string) (string, error) {
 	if !mediaMaterialized(opened) {
 		return "", errMediaNotDownloaded
 	}
+	// Staging writes and flushes every byte, so look for the object first.
+	hash := sha256.New()
+	size, err := io.Copy(hash, in)
+	if err != nil {
+		return "", normalizeMediaReadError(src, err)
+	}
+	if err := checkMediaSourceUnchanged(in, info, size); err != nil {
+		return "", err
+	}
+	dest, err := verifyMediaObject(mediaRoot, fmt.Sprintf("%x", hash.Sum(nil)), size, opened)
+	if err == nil || !errors.Is(err, os.ErrNotExist) {
+		return dest, err
+	}
+	if _, err := in.Seek(0, io.SeekStart); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(filepath.Dir(mediaRoot), 0o700); err != nil {
 		return "", err
 	}
@@ -129,7 +145,8 @@ func copyMediaFile(sourceRoot, src, mediaRoot string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	hash := sha256.New()
+	// Hash again: the source can change between the two reads.
+	hash.Reset()
 	size, copyErr := copyMediaBytes(io.MultiWriter(out, hash), in)
 	syncErr := syncMediaCopy(out)
 	closeErr := closeMediaCopy(out)
@@ -139,9 +156,8 @@ func copyMediaFile(sourceRoot, src, mediaRoot string) (string, error) {
 	if err := errors.Join(copyErr, syncErr, closeErr); err != nil {
 		return "", err
 	}
-	after, err := in.Stat()
-	if err != nil || size != info.Size() || after.Size() != info.Size() || !after.ModTime().Equal(info.ModTime()) {
-		return "", errors.New("media source changed during copy")
+	if err := checkMediaSourceUnchanged(in, info, size); err != nil {
+		return "", err
 	}
 	digest := fmt.Sprintf("%x", hash.Sum(nil))
 	if err := os.MkdirAll(mediaRoot, 0o700); err != nil {
@@ -163,18 +179,32 @@ func copyMediaFile(sourceRoot, src, mediaRoot string) (string, error) {
 	if err != nil || !dir.IsDir() || dir.Mode()&os.ModeSymlink != 0 {
 		return "", errors.New("archive object directory is not regular")
 	}
-	dest := filepath.Join(mediaRoot, digest[:2], digest)
 	// Link never overwrites an existing object. Only a complete stage is visible.
 	if err := parent.Link(filepath.Join(filepath.Base(stage), "object"), filepath.Join(filepath.Base(mediaRoot), digest[:2], digest)); err != nil && !errors.Is(err, os.ErrExist) {
 		return "", err
 	}
+	return verifyMediaObject(mediaRoot, digest, size, opened)
+}
+
+func checkMediaSourceUnchanged(in *os.File, info os.FileInfo, size int64) error {
+	after, err := in.Stat()
+	if err != nil || size != info.Size() || after.Size() != info.Size() || !after.ModTime().Equal(info.ModTime()) {
+		return errors.New("media source changed during copy")
+	}
+	return nil
+}
+
+// verifyMediaObject returns the path of the archived object for digest after
+// checking its content. The error wraps os.ErrNotExist when there is none.
+func verifyMediaObject(mediaRoot, digest string, size int64, source os.FileInfo) (string, error) {
+	dest := filepath.Join(mediaRoot, digest[:2], digest)
 	existing, err := mediafile.Open(mediaRoot, dest)
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = existing.Close() }()
 	destInfo, err := existing.Stat()
-	if err != nil || os.SameFile(opened, destInfo) {
+	if err != nil || os.SameFile(source, destInfo) {
 		return "", errors.New("archive object aliases the source")
 	}
 	check := sha256.New()

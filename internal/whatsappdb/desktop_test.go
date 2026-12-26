@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -1275,6 +1276,119 @@ func TestCopyMediaFileCopiesWhenMaterialized(t *testing.T) {
 	if err != nil || string(data) != "image" {
 		t.Fatalf("copied media = %q err=%v", data, err)
 	}
+}
+
+func TestCopyMediaFileReusesArchivedObjectWithoutStaging(t *testing.T) {
+	copyFn, syncFn := copyMediaBytes, syncMediaCopy
+	t.Cleanup(func() { copyMediaBytes, syncMediaCopy = copyFn, syncFn })
+	stagedCopies, syncs := 0, 0
+	copyMediaBytes = func(w io.Writer, r io.Reader) (int64, error) { stagedCopies++; return copyFn(w, r) }
+	syncMediaCopy = func(f *os.File) error { syncs++; return syncFn(f) }
+
+	source := t.TempDir()
+	src := filepath.Join(source, "photo.jpg")
+	root := filepath.Join(t.TempDir(), "media")
+	if err := os.WriteFile(src, []byte("image"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(step, content string, wantStaged int) string {
+		t.Helper()
+		stagedCopies, syncs = 0, 0
+		dest, err := copyMediaFile(source, src, root)
+		if err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+		if want := auditMediaObjectPath(root, []byte(content)); dest != want {
+			t.Fatalf("%s: path = %q, want %q", step, dest, want)
+		}
+		if data, err := os.ReadFile(dest); err != nil || string(data) != content { // #nosec G304 -- dest is asserted against the expected temp archive path above.
+			t.Fatalf("%s: content = %q, err = %v", step, data, err)
+		}
+		if stagedCopies != wantStaged || syncs != wantStaged {
+			t.Fatalf("%s: staged %d copies and synced %d, want %d", step, stagedCopies, syncs, wantStaged)
+		}
+		return dest
+	}
+	first := check("first copy", "image", 1)
+	check("unchanged", "image", 0)
+
+	if err := os.Remove(first); err != nil {
+		t.Fatal(err)
+	}
+	check("deleted object", "image", 1)
+
+	// The same size and modification time must not hide a replacement.
+	if err := os.WriteFile(src, []byte("other"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(src, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	check("replaced source", "other", 1)
+	if data, err := os.ReadFile(first); err != nil || string(data) != "image" { // #nosec G304 -- first is this test's own archive object.
+		t.Fatalf("replacing the source changed the previous object: %q, %v", data, err)
+	}
+}
+
+func TestCopyMediaFileHandlesChangesWhileStaging(t *testing.T) {
+	copyFn := copyMediaBytes
+	t.Cleanup(func() { copyMediaBytes = copyFn })
+	copyWhile := func(t *testing.T, during func(src, object string)) (object, dest string, err error) {
+		t.Helper()
+		source := t.TempDir()
+		src := filepath.Join(source, "photo.jpg")
+		root := filepath.Join(t.TempDir(), "media")
+		object = auditMediaObjectPath(root, []byte("image"))
+		if err := os.WriteFile(src, []byte("image"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		copyMediaBytes = func(w io.Writer, r io.Reader) (int64, error) {
+			during(src, object)
+			return copyFn(w, r)
+		}
+		dest, err = copyMediaFile(source, src, root)
+		return object, dest, err
+	}
+	t.Run("conflicting object appears", func(t *testing.T) {
+		object, _, err := copyWhile(t, func(_, object string) {
+			if err := os.MkdirAll(filepath.Dir(object), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(object, []byte("conflict"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if err == nil {
+			t.Fatal("accepted a conflicting object")
+		}
+		if data, err := os.ReadFile(object); err != nil || string(data) != "conflict" { // #nosec G304 -- object is this test's own archive path.
+			t.Fatalf("existing object replaced: %q, %v", data, err)
+		}
+	})
+	t.Run("source replaced with same size and time", func(t *testing.T) {
+		object, dest, err := copyWhile(t, func(src, _ string) {
+			info, err := os.Stat(src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(src, []byte("other"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(src, info.ModTime(), info.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if err != nil || filepath.Base(dest) != filepath.Base(auditMediaObjectPath("", []byte("other"))) {
+			t.Fatalf("path = %q, err = %v", dest, err)
+		}
+		if _, err := os.Lstat(object); !os.IsNotExist(err) {
+			t.Fatalf("published under the first digest: %v", err)
+		}
+	})
 }
 
 func TestCopyMediaFileOpenErrorDoesNotCreateDestination(t *testing.T) {
