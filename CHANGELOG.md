@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Speed up repeated `--copy-media` imports by no longer writing media files that are already in the archive (#182).
 - Text output: show control characters in names and messages as codes and keep labels on one line.
 
 ## 0.6.0 - 2026-12-22

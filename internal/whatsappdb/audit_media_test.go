@@ -441,11 +441,18 @@ func TestAuditMediaPublicationFailuresNeverReplacePriorObject(t *testing.T) {
 			if err := os.WriteFile(src, []byte("image"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			dest := auditMediaObjectPath(root, []byte("image"))
+			published := auditMediaObjectPath(root, []byte("image"))
+			dest, prior := published, []byte("image")
+			switch failure {
+			case "read", "write", "sync", "close":
+				// Archived content is reused without staging, so these
+				// failures need a source that is not in the archive yet.
+				prior = []byte("prior")
+				dest = auditMediaObjectPath(root, prior)
+			}
 			if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			prior := []byte("image")
 			if failure == "conflicting-object" {
 				prior = []byte("preserve corrupt prior object")
 			}
@@ -482,6 +489,11 @@ func TestAuditMediaPublicationFailuresNeverReplacePriorObject(t *testing.T) {
 			got, err := os.ReadFile(dest) // #nosec G304 -- destination object or hardlink created in this test's temp root before injected copy failure.
 			if err != nil || !bytes.Equal(got, prior) {
 				t.Fatalf("prior destination changed: %q %v", got, err)
+			}
+			if dest != published {
+				if _, err := os.Lstat(published); !os.IsNotExist(err) {
+					t.Fatalf("failed copy was published: %v", err)
+				}
 			}
 			if got, err := os.ReadFile(src); err != nil || string(got) != "image" { // #nosec G304 -- fixed temp media.jpg written by this test; checks source preservation.
 				t.Fatal("source changed")
