@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve quoted IDs and link replies and reactions to their originals in SQLite. Opening an archive upgrades it to schema 6. Upgrade all backup readers and writers first. Older readers reject backups with quoted IDs to prevent silent data loss. Thanks @mm65x (#185).
+
 - Text output: show control characters in names and messages as codes and keep labels on one line.
 
 ## 0.6.0 - 2026-12-22

@@ -42,6 +42,7 @@ func TestEncryptedBackupPushPull(t *testing.T) {
 	if err := os.WriteFile(mediaPath, []byte("private media bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	data.Messages[0].ReplyToMessageID = "unavailable-parent"
 	data.Messages[0].MediaType = "image"
 	data.Messages[0].MediaPath = mediaPath
 	if err := source.ImportSnapshot(ctx, data, "/fixture", now); err != nil {
@@ -91,6 +92,15 @@ func TestEncryptedBackupPushPull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var protected bool
+	for _, shard := range manifest.Shards {
+		if shard.Table == "messages_v2" && shard.Rows == 1 {
+			protected = true
+		}
+	}
+	if !protected {
+		t.Fatal("older readers would silently drop the quoted ID")
+	}
 	if !manifest.Encrypted || manifest.Counts.Messages != 1 || manifest.Counts.Revisions != 1 || manifest.Counts.Identity != 1 || len(manifest.Files) != 1 {
 		t.Fatalf("unexpected manifest: %+v", manifest)
 	}
@@ -121,7 +131,7 @@ func TestEncryptedBackupPushPull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(results) != 1 || results[0].Text != "edited launch text" {
+	if len(results) != 1 || results[0].Text != "edited launch text" || results[0].ReplyToMessageID != "unavailable-parent" {
 		t.Fatalf("restore search mismatch: %+v", results)
 	}
 	restoredStatus, err := restored.Status(ctx)

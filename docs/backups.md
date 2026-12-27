@@ -116,13 +116,17 @@ Keep a recovery copy of each `~/.wacrawl/age.key` in a password manager. Never c
 
 ## Upgrading archive and backup readers
 
-v0.4.0 uses archive schema 5 and upgrades an existing schema-3 or schema-4 archive when it opens the database, including for a read command. Older schema-3 builds (through v0.3.13) cannot reopen the upgraded archive. New backups also contain source-provenance tables that schema-3 backup readers reject. Experimental schema-4 backup readers silently ignore the new contact-link evidence field and can discard conflict history on restore or re-export. They must also be upgraded before reading or writing schema-5 backups. SQLite version checks reject newer databases, but the existing backup format has no minimum-reader negotiation; do not rely on a backup error to protect mixed-version use. This is a reader-version requirement, not a decryption failure.
+Opening an archive with a schema 6 build upgrades it in place, even for a read command. Versions through v0.6.0 cannot reopen it. Back up your archive and media before upgrading.
+
+When the archive contains quoted IDs, the encrypted message shards use the table name `messages_v2`. This makes v0.6.0 stop with an unknown-table error instead of silently losing reply links during restore. The message paths and counts stay the same. Schema 6 still reads earlier backups. Upgrade writers too, since an older machine can create a new snapshot without the links.
+
+For older archives, schema 5 introduced contact-link evidence and preserved earlier source provenance. Schema 3 readers reject backups with source-provenance tables. Experimental schema 4 readers may silently discard contact-link evidence.
 
 Before upgrading:
 
 1. Keep the previous executable and a consistent pre-upgrade database snapshot together with its copied `media/` directory. Stop archive writers while making a filesystem copy, or use SQLite's backup API; copying only a live database file can omit its WAL transactions.
 2. Preserve a pre-upgrade encrypted snapshot and its commit or tag, plus the matching private age identity and backup configuration. A tag identifies the snapshot; it does not make its format compatible with an older reader.
-3. Upgrade every machine that reads or writes this backup to v0.4.0 or newer before publishing its first new snapshot. This includes machines using Homebrew; v0.3.13 and earlier are insufficient.
+3. Upgrade every machine that reads or writes the backup to a build supporting schema 6 before publishing the first new snapshot.
 4. First test migration and encrypted restoration into separate archive paths. Verify history, revisions, source provenance and copied media, then repeat an unchanged import and backup. Keep using the existing primary archive after acceptance; validation copies are not additional active archives.
 
 The new reader accepts earlier backups and reconstructs evidence only from records actually present. Older snapshots cannot contain provenance they never recorded. Never delete unfamiliar shards, lower SQLite's `user_version`, or strip provenance to make an old reader accept a new snapshot.

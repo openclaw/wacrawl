@@ -213,6 +213,11 @@ last_seen_at=excluded.last_seen_at`,
 	if err := tombstoneSubordinates(ctx, tx, now, stats); err != nil {
 		return err
 	}
+	if restore || len(contacts) > 0 {
+		if err := refreshMessageAliases(ctx, tx); err != nil {
+			return err
+		}
+	}
 	state := map[string]string{
 		"last_import_at":        now.Format(time.RFC3339Nano),
 		"source_path":           stats.SourcePath,

@@ -8,7 +8,7 @@ import (
 	"github.com/openclaw/wacrawl/internal/store/storedb"
 )
 
-const schemaVersion = 5
+const schemaVersion = 6
 
 func archiveVersion(ctx context.Context, db storedb.DBTX) (int, error) {
 	var current int
@@ -85,6 +85,9 @@ begin select raise(abort, 'messages.event_id is required'); end;`); err != nil {
 		if err := migrateContactEvidence(ctx, tx); err != nil {
 			return err
 		}
+	}
+	if err := migrateReplies(ctx, tx); err != nil {
+		return err
 	}
 	if err := migrateSources(ctx, tx, current); err != nil {
 		return err

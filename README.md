@@ -32,7 +32,7 @@ From source, with Go 1.27.0 or newer:
 go install github.com/openclaw/wacrawl/cmd/wacrawl@latest
 ```
 
-**Upgrading from v0.3.13 or earlier?** Newer versions migrate the archive to schema 5. Keep a copy of the old archive, its media and an encrypted snapshot, and upgrade every machine that reads or writes the backup. Read the [upgrade and rollback guide](docs/backups.md#upgrading-archive-and-backup-readers) first.
+**Upgrading from v0.6.0 or earlier?** This build migrates the archive to schema 6 when opened, including for read commands. Keep a copy of the old archive, its media and an encrypted snapshot, and upgrade every machine that reads or writes the backup. Read the [upgrade and rollback guide](docs/backups.md#upgrading-archive-and-backup-readers) first.
 
 ## Quick start
 
