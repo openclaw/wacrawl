@@ -33,11 +33,7 @@ Axolotl.sqlite: ZWAZMDACCOUNT (account identity only)
 
 ## Quoted replies (schema 6)
 
-Opening a database with this build upgrades the archive in place. Use an isolated
-archive while testing. Older binaries reject schema 6. Use schema-6 builds at
-both ends of encrypted backup transfers so older readers cannot silently drop
-the optional JSON field `reply_to_message_id`. Run a complete Desktop merge
-once after upgrading to populate historical links. The first ordinary merge processes all available messages.
+Read the [upgrade and rollback guide](backups.md#upgrading-archive-and-backup-readers) before opening an existing archive. An ordinary Desktop import fills in links for replies that are still present in the source.
 
 Desktop stores the quoted stanza ID in top-level protobuf field 5 of
 `ZWAMEDIAITEM.ZMETADATA`, including for text replies. See the [macOS field
@@ -52,7 +48,10 @@ sender saw. A null link is insufficient evidence to classify a message as
 a standalone turn.
 
 The `message_replies` view resolves each live non-reaction reply to at most
-one non-reaction event in the same canonical chat. The original may be
+one non-reaction event in the same chat. Both views check exact chat IDs
+and unambiguous phone/LID pairs verified by the same contact evidence as
+search. The archive refreshes `message_chat_aliases` on migration, contact
+imports and restore. A conflict disables the affected alias. The original may be
 outside the requested reply window. Missing, deleted, and ambiguous matches
 retain their status with null parent fields. A later import can resolve a
 missing parent automatically. Join on event IDs to avoid a duplicate stanza
@@ -61,7 +60,7 @@ ID multiplying rows. This example assumes a bound chat and UTC time bounds.
 ```sql
 select datetime(link.reply_ts,'unixepoch') as reply_utc,
        child.from_me, child.text as reply, link.resolution,
-       datetime(link.parent_ts,'unixepoch') as original_utc,
+       datetime(case when link.parent_ts>0 then link.parent_ts end,'unixepoch') as original_utc,
        parent.from_me as original_from_me, parent.text as original,
        parent.media_type, parent.media_title
 from message_replies link
@@ -82,7 +81,7 @@ so the result can include earlier reactions that have since changed.
 ```sql
 select datetime(reaction_ts,'unixepoch') as reacted_utc, from_me, sender_name,
        reaction_text, resolution, parent_event_id,
-       datetime(parent_ts,'unixepoch') as original_utc
+       datetime(case when parent_ts>0 then parent_ts end,'unixepoch') as original_utc
 from message_reactions
 where chat_jid=? and reaction_ts>=? and reaction_ts<?
 order by reaction_ts,event_id;

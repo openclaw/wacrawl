@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -14,8 +15,13 @@ func TestReplyResolution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Emulate a schema-5 archive without the column, view or reply index.
-	if _, err := st.DB().Exec(`drop view message_replies; drop view message_reactions; drop view message_targets; drop index idx_messages_replies; alter table messages drop column reply_to_msg_id; pragma user_version=5`); err != nil {
+	// Populate the old layout before opening it for migration.
+	legacy := aliasMessage(70, "legacy", aliasPN)
+	mergeContactLogin(t, st, "desktop", []Contact{{JID: aliasPN, LID: aliasLID}}, legacy)
+	legacy.Text = "updated"
+	mergeContactLogin(t, st, "desktop", nil, legacy)
+	before := snapshotRelogin(t, st)
+	if _, err := st.DB().Exec(`drop view message_replies; drop view message_reactions; drop view message_targets; drop table message_chat_aliases; drop index idx_messages_replies; alter table messages drop column reply_to_msg_id; pragma user_version=5`); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.Close(); err != nil {
@@ -26,6 +32,13 @@ func TestReplyResolution(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
+	if !reflect.DeepEqual(before, snapshotRelogin(t, st)) {
+		t.Fatal("migration changed the archived event or its history")
+	}
+	var peer string
+	if err := st.DB().QueryRow("select alias from message_chat_aliases where jid=?", aliasPN).Scan(&peer); err != nil || peer != aliasLID {
+		t.Fatalf("migrated alias %q: %v", peer, err)
+	}
 	now := time.Unix(1700000000, 0).UTC()
 	reply := Message{SourcePK: 1, ChatJID: "room", MessageID: "reply", Text: "responding", ReplyToMessageID: "parent", Timestamp: now}
 	parent := Message{SourcePK: 2, ChatJID: "room", MessageID: "parent", Text: "original", Timestamp: now.Add(-time.Minute)}
@@ -113,5 +126,53 @@ func TestReactionTargetsAndQuoteHistory(t *testing.T) {
  where (resolution='resolved' and from_me=1 and reaction_text='👍' and target_msg_id='reply'
  and parent_ts=? and reaction_ts=?) or (resolution='missing' and reaction_text is null)`, reply.Timestamp.Unix(), reaction.Timestamp.Unix()).Scan(&n); err != nil || n != 2 {
 		t.Fatalf("reaction rows: %d %v", n, err)
+	}
+}
+
+func TestReplyTargetsUseRetainedAliases(t *testing.T) {
+	st := reloginStore(t)
+	contacts := []Contact{{JID: aliasPN, LID: "900"}}
+	parent := aliasMessage(1, "original", aliasPN)
+	mergeContactLogin(t, st, "first", contacts, parent)
+	reply := aliasMessage(2, "reply", aliasLID)
+	reply.ReplyToMessageID = "original"
+	reaction := aliasMessage(3, "reaction", aliasLID)
+	reaction.RawType, reaction.MediaTitle = 14, "original"
+	mergeContactLogin(t, st, "second", nil, reply, reaction)
+	check := func(want string) {
+		t.Helper()
+		var n int
+		if err := st.DB().QueryRow(`select count(*) from message_targets where resolution=? and (parent_event_id is null)=(?<>'resolved')`, want, want).Scan(&n); err != nil || n != 2 {
+			t.Errorf("got %d %s targets, want 2: %v", n, want, err)
+		}
+	}
+	check("resolved")
+	saved := snapshotRelogin(t, st)
+	duplicate := aliasMessage(4, "original", aliasLID)
+	duplicate.Timestamp = parent.Timestamp.Add(time.Minute)
+	mergeContactLogin(t, st, "second", contacts, duplicate)
+	check("ambiguous")
+	if err := st.ImportSnapshot(t.Context(), saved, "backup:/fixture", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	check("resolved")
+	mergeContactLogin(t, st, "third", []Contact{{JID: aliasPN, LID: "901"}})
+	check("missing")
+}
+
+func TestRepeatReplyWithoutMetadata(t *testing.T) {
+	st := reloginStore(t)
+	reply := reloginMessage(1, "reply")
+	reply.ReplyToMessageID = "original"
+	mergeRelogin(t, st, "first", reply)
+	reply.ReplyToMessageID = ""
+	mergeRelogin(t, st, "first", reply)
+	if _, err := st.DB().Exec(`create trigger reject_rewrite before update of text on messages begin select raise(abort,'rewrote unchanged reply'); end`); err != nil {
+		t.Fatal(err)
+	}
+	mergeRelogin(t, st, "first", reply)
+	data := snapshotRelogin(t, st)
+	if data.Messages[0].ReplyToMessageID != "original" || len(data.Observations) != 2 || len(data.Revisions) != 0 {
+		t.Fatal("expected one retained quote, two raw observations and no edit")
 	}
 }

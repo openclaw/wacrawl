@@ -382,9 +382,14 @@ and payload_hash=? and payload_json=?)`)
 		m.sourceMapping = &SourceMapping{stats.AccountIdentity, stats.SourceStoreIdentity, m.SourceRowPK, key, archived.EventID, kind}
 		m.SourcePK, m.EventID = archived.SourcePK, archived.EventID
 		m.ChatJID, m.SenderJID = archived.ChatJID, archived.SenderJID
+		// Match the upsert's retained quote without changing the raw observation.
+		effective := *m
+		if effective.ReplyToMessageID == "" {
+			effective.ReplyToMessageID = archived.ReplyToMessageID
+		}
 		// A past observation alone cannot distinguish a reversion from a repeat.
 		if !indexedText.Valid || indexedText.String != searchText(*m) ||
-			!slices.Equal(columnsExceptLastSeen(*m), columnsExceptLastSeen(archived)) {
+			!slices.Equal(columnsExceptLastSeen(effective), columnsExceptLastSeen(archived)) {
 			continue
 		}
 		payload, err := sourcePayload(*m)

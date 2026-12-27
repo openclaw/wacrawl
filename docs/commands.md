@@ -56,7 +56,7 @@ Every import reads the complete Desktop snapshot, including late arrivals and ch
 
 Use `wacrawl import --full` or `wacrawl sync --full` to bypass this shortcut and reprocess every message in the snapshot. This keeps the same account checks, retained history, revisions and deletion rules as a regular merge. It can be combined with `--copy-media`. The separate `--restore` option replaces history and cannot be combined with `--full`.
 
-The archive binds the canonical Desktop source and a separately hashed account-owned JID from `Axolotl.sqlite`. Logging out and back in can replace the CoreData store and reuse its row numbers. Routine imports accept a replacement store for the same verified account, preserving archive event identities and recording each store’s message origins. They retain unmatched historical messages and conservatively match overlapping events; ambiguous events remain distinct. Repeated logins use the same `--db`, so existing search commands cover the cumulative history. A different or unknown account still refuses the merge. A nonempty legacy archive without a verified account binding requires explicit `--adopt-source`. `--restore` intentionally replaces history; it is not a relogin recovery command. `--adopt-source` and `--restore` are mutually exclusive. Encrypted backup and restore retain source origins and account binding. All backup readers and writers must support schema 5 to preserve contact-link evidence; see [backup compatibility](backups.md).
+The archive binds the canonical Desktop source and a separately hashed account-owned JID from `Axolotl.sqlite`. Logging out and back in can replace the CoreData store and reuse its row numbers. Routine imports accept a replacement store for the same verified account, preserving archive event identities and recording each store’s message origins. They retain unmatched historical messages and conservatively match overlapping events; ambiguous events remain distinct. Repeated logins use the same `--db`, so existing search commands cover the cumulative history. A different or unknown account still refuses the merge. A nonempty legacy archive without a verified account binding requires explicit `--adopt-source`. `--restore` intentionally replaces history; it is not a relogin recovery command. `--adopt-source` and `--restore` are mutually exclusive. Encrypted backup and restore retain source origins and account binding. Upgrade all backup readers and writers to a build supporting schema 6. See [backup compatibility](backups.md).
 
 If an existing archive has no verified account binding and the current Desktop source exposes no account identity, neither ordinary import nor `--adopt-source` can safely resume merges. A matching store fingerprint alone does not verify the account. Read retained history without syncing:
 
@@ -72,6 +72,14 @@ First-time adoption indexes legacy message candidates once per matching pass, so
 Explicit WhatsApp signals create source-attributed tombstones instead of deleting rows. Removed chats tombstone their archived groups, participants, and messages; inactive group members are tombstoned; and a message payload observed changing to SQL `NULL` is retained as a deleted message with its previous payload in `message_revisions`. Message tombstones remain sticky during later merges. An exact `--restore` is authoritative and can revive a source row; it also removes destination-only rows and local revision history. A removed chat can start a new live lifecycle when WhatsApp reports post-tombstone activity without reviving its historical messages. Normal list, search, status, and web reads exclude tombstones, while encrypted backups retain them.
 
 By default, media paths continue to point into WhatsApp Desktop's app container. `--copy-media` copies referenced files into `media/` beside the archive and rewrites the imported paths. Missing media is counted but does not fail the import.
+
+### Following replies and reactions
+
+Run `wacrawl import` after upgrading to fill in quoted IDs still available in Desktop. JSON message results include `reply_to_message_id` when known. Query [the reply and reaction views](data-model.md#quoted-replies-schema-6) for the original event and its timestamp.
+
+```bash
+wacrawl --sync never sql "SELECT event_id, parent_event_id, resolution FROM message_replies ORDER BY reply_ts DESC LIMIT 20"
+```
 
 ### Checking your own reactions
 

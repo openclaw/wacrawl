@@ -92,6 +92,15 @@ func TestEncryptedBackupPushPull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var protected bool
+	for _, shard := range manifest.Shards {
+		if shard.Table == "messages_v2" && shard.Rows == 1 {
+			protected = true
+		}
+	}
+	if !protected {
+		t.Fatal("older readers would silently drop the quoted ID")
+	}
 	if !manifest.Encrypted || manifest.Counts.Messages != 1 || manifest.Counts.Revisions != 1 || manifest.Counts.Identity != 1 || len(manifest.Files) != 1 {
 		t.Fatalf("unexpected manifest: %+v", manifest)
 	}

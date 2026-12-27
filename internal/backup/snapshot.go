@@ -12,6 +12,8 @@ import (
 	"github.com/openclaw/wacrawl/internal/store"
 )
 
+const quotedMessagesTable = "messages_v2"
+
 type archiveIdentity struct {
 	SourceStoreIdentity string `json:"source_store_identity"`
 	AccountIdentity     string `json:"account_identity"`
@@ -35,8 +37,18 @@ func writeSnapshot(ctx context.Context, cfg Config, data store.SnapshotData, fil
 	if len(data.Messages) == 0 {
 		shards = append(shards, ckbackup.Shard{Table: "messages", Path: "data/messages/unknown/00.jsonl.gz.age", Rows: data.Messages})
 	}
+	// Older readers ignore unknown JSON fields but refuse unknown tables.
+	// Select one table for the whole snapshot so the manifest does not flag
+	// which months contain replies.
+	table := "messages"
+	for _, m := range data.Messages {
+		if m.ReplyToMessageID != "" {
+			table = quotedMessagesTable
+			break
+		}
+	}
 	for _, shard := range messageShards(data.Messages) {
-		shards = append(shards, ckbackup.Shard{Table: "messages", Path: shard.path, Rows: shard.messages})
+		shards = append(shards, ckbackup.Shard{Table: table, CountKey: "messages", Path: shard.path, Rows: shard.messages})
 	}
 	manifest, err := ckbackup.WriteSnapshotWithFiles(ctx, crawlkitConfig(cfg), shards, files, toCrawlkitManifest(old))
 	if err != nil {
@@ -70,7 +82,7 @@ func decodeSnapshot(shards []ckbackup.DecodedShard) (store.SnapshotData, error) 
 			err = ckbackup.DecodeJSONL(shard.Plaintext, &data.Groups)
 		case "group_participants":
 			err = ckbackup.DecodeJSONL(shard.Plaintext, &data.Participants)
-		case "messages":
+		case "messages", quotedMessagesTable:
 			err = ckbackup.DecodeJSONL(shard.Plaintext, &data.Messages)
 		case "message_revisions":
 			err = ckbackup.DecodeJSONL(shard.Plaintext, &data.Revisions)
